@@ -31,10 +31,13 @@ name: CI Android
 # rifirmarlo. Decide il contenuto, non il commit: coerente con un ritorno indietro (ADR 0004).
 
 on:
+  # Sulle PR solo se cambia il contenitore (apps/desktop) o questo workflow: la build di
+  # apps/web è già verificata da CI Web su ogni PR, e quella firmata di tutto l'APK la fa il
+  # rilascio al merge su main (la chiave di cache include comunque apps/web). Una modifica solo
+  # alla web non rilancia più una build Android da ~9 minuti.
   pull_request:
     paths:
       - 'apps/desktop/**'
-      - 'apps/web/**'
       - '.github/workflows/android.yml'
   workflow_dispatch:
   workflow_call:
@@ -44,6 +47,12 @@ permissions:
 
 jobs:
   apk:
+    # Un nuovo push alla stessa PR annulla la build Android ormai superata. Solo per le PR: ogni
+    # rilascio (push su main, avvio a mano, richiamo da Release) ha un gruppo proprio e non viene
+    # mai annullato da un altro.
+    concurrency:
+      group: android-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     # Vedi il commento sopra "on:": niente secret per le pull request di Dependabot, quindi
     # niente firma possibile. Si salta (non si fallisce): giorgiorest/gestionale#147.
     if: github.actor != 'dependabot[bot]'
@@ -73,11 +82,21 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64$ANDROID_KEYSTORE_PASSWORD$ANDROID_KEY_ALIAS$ANDROID_KEY_PASSWORD" \
             | sha256sum | cut -d ' ' -f1 > android-signing-fingerprint.txt
 
+      # La chiave si calcola UNA volta, qui, e si passa alla cache come valore fisso. Se hashFiles
+      # stesse dentro `key:` di actions/cache, verrebbe rivalutata nello step "Post" di fine job,
+      # quando apps/web/** e apps/desktop/** contengono node_modules, target/ e gli output di
+      # Gradle: l'hash fallisce ("Fail to hash files under directory"), il job diventa rosso e
+      # il rilascio esce senza APK anche se l'APK è stato costruito e firmato.
+      - id: key
+        run: |
+          set -euo pipefail
+          echo "value=android-apk-${{ hashFiles('apps/web/**', 'apps/desktop/**', '.github/workflows/android.yml', 'android-signing-fingerprint.txt') }}" >> "$GITHUB_OUTPUT"
+
       - id: cache
         uses: actions/cache@v6
         with:
           path: apps/desktop/src-tauri/gen/android/app/build/outputs/apk/**/release/*.apk
-          key: android-apk-${{ hashFiles('apps/web/**', 'apps/desktop/**', '.github/workflows/android.yml', 'android-signing-fingerprint.txt') }}
+          key: ${{ steps.key.outputs.value }}
 
       # Java 21 come apps/api (ci-api.yml): è la versione con cui girano Gradle 9 e il
       # plugin Android generato da Tauri.
@@ -97,10 +116,14 @@ jobs:
             apps/web/package-lock.json
             apps/desktop/package-lock.json
 
-      - uses: dtolnay/rust-toolchain@stable
+      # Versione fissa, non "stable": la chiave di Swatinem/rust-cache include la versione di rustc,
+      # quindi con "stable" ogni nuovo rilascio di Rust invalidava la cache e ricompilava tutto da
+      # zero. Aggiornala di tanto in tanto (e a mano, quando serve una versione più recente).
+      # Solo arm64: vedi "Build APK".
+      - uses: dtolnay/rust-toolchain@1.97.0
         if: steps.cache.outputs.cache-hit != 'true'
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+          targets: aarch64-linux-android
 
       - uses: Swatinem/rust-cache@v2
         if: steps.cache.outputs.cache-hit != 'true'
@@ -189,10 +212,14 @@ jobs:
           } > "$dir/key.properties"
 
       # beforeBuildCommand (tauri.conf.json) esegue prima la build di produzione di apps/web.
+      # Solo arm64-v8a (--target aarch64): praticamente tutti i telefoni Android in uso. Le altre
+      # tre architetture (armv7, x86, x86_64: telefoni a 32 bit ed emulatori) quadruplicavano il
+      # tempo di compilazione di Rust. Per un APK anche a 32 bit: aggiungi
+      # armv7-linux-androideabi ai target del toolchain qui sopra e `--target aarch64 armv7`.
       - name: Build APK
         if: steps.cache.outputs.cache-hit != 'true'
         working-directory: apps/desktop
-        run: npm run tauri -- android build --apk
+        run: npm run tauri -- android build --apk --target aarch64
 
       - name: Verifica che l'APK sia firmato
         if: steps.cache.outputs.cache-hit != 'true'

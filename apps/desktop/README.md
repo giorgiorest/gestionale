@@ -276,7 +276,13 @@ Da `apps/desktop`:
 npm run tauri -- android build --apk
 ```
 
-Risultato: `src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk`.
+Risultato: `src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk`
+(le quattro architetture; richiede tutti i target di `rustup target add` qui sopra).
+
+La CI (`android.yml`) compila solo **arm64-v8a** (`--target aarch64`), cioè quasi tutti i telefoni
+in uso: l'APK risultante sta in `.../apk/arm64/release/app-arm64-release.apk` e non parte sui
+telefoni a 32 bit né sugli emulatori x86. Per includerli aggiungi il target a `android.yml` e usa
+`--target aarch64 armv7` (il tempo di compilazione cresce in proporzione).
 
 ### Provare l'app durante lo sviluppo
 
@@ -297,6 +303,7 @@ debug di Android, quindi `key.properties` non serve.
 | `linker 'link.exe' not found` | Mancano i C++ Build Tools (carico «Sviluppo di applicazioni desktop con C++»), oppure il terminale va riaperto dopo l'installazione. |
 | `failed to run ...light.exe` / errore WiX | Attiva la funzionalità facoltativa **VBSCRIPT** di Windows e riprova. |
 | `npm --prefix ../web run build` fallisce con `ng: not found` | Manca `npm ci` in `apps/web` (passo 2). |
+| Android, dopo il login: `net::ERR_CLEARTEXT_NOT_PERMITTED` su `http://tauri.localhost/auth/callback` | Il redirect del login punta all'origine interna dell'app (http) e la build di rilascio vieta il traffico in chiaro. La deroga solo per `tauri.localhost` sta in `gen/android/app/src/main/res/xml/network_security_config.xml` (la build di debug permette http ovunque, in `src/debug`): serve un APK costruito con quel file. |
 | Download di WiX o NSIS non riuscito | Serve Internet alla prima build; dietro proxy aziendale imposta `HTTPS_PROXY`. |
 | L'MSI non sostituisce la versione installata | Aumenta `version` in `src-tauri/tauri.conf.json` prima della build. |
 | Dopo il login Keycloak mostra «Invalid parameter: redirect_uri» | Il realm non contiene il client `gestionale-desktop`: ricrea il container di Keycloak. |
