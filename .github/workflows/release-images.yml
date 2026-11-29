@@ -21,7 +21,7 @@ on:
   push:
     branches: [main]
     # Un commit che tocca solo la documentazione non cambia nulla da costruire o pubblicare.
-    paths-ignore: ['docs/**', 'infra/**']
+    paths-ignore: ['docs/**', 'infra/**', '.github/**']
   workflow_dispatch:
     inputs:
       apk:
