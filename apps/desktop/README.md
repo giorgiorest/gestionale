@@ -276,7 +276,13 @@ Da `apps/desktop`:
 npm run tauri -- android build --apk
 ```
 
-Risultato: `src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk`.
+Risultato: `src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk`
+(le quattro architetture; richiede tutti i target di `rustup target add` qui sopra).
+
+La CI (`android.yml`) compila solo **arm64-v8a** (`--target aarch64`), cioè quasi tutti i telefoni
+in uso: l'APK risultante sta in `.../apk/arm64/release/app-arm64-release.apk` e non parte sui
+telefoni a 32 bit né sugli emulatori x86. Per includerli aggiungi il target a `android.yml` e usa
+`--target aarch64 armv7` (il tempo di compilazione cresce in proporzione).
 
 ### Provare l'app durante lo sviluppo
 
