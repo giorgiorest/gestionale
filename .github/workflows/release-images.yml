@@ -1,4 +1,4 @@
-name: Release immagini
+name: Release
 
 # A ogni push su main costruisce e pubblica su GHCR le immagini di API e web per amd64 e arm64
 # (VPS x86 o Oracle Cloud Ampere A1), con le etichette:
@@ -23,6 +23,16 @@ on:
     # Un commit che tocca solo la documentazione non cambia nulla da costruire o pubblicare.
     paths-ignore: ['docs/**', 'infra/**']
   workflow_dispatch:
+    inputs:
+      apk:
+        description: 'Avvia flusso apk'
+        required: false
+        type: boolean
+      desktop:
+        description: 'Avvia flusso app desktop'
+        required: false
+        type: boolean
+
 
 permissions:
   contents: read
@@ -30,11 +40,11 @@ permissions:
 
 jobs:
   desktop:
-    if: ${{ vars.BUILD_DESKTOP == 'true' }}
+    if: ${{ vars.BUILD_DESKTOP == 'true' || inputs.desktop }}
     uses: ./.github/workflows/ci-desktop.yml
 
   android:
-    if: ${{ vars.BUILD_ANDROID == 'true' }}
+    if: ${{ vars.BUILD_ANDROID == 'true' || inputs.apk }}
     uses: ./.github/workflows/android.yml
     # Chiave di firma dell'APK (ANDROID_KEYSTORE_BASE64 e compagni).
     secrets: inherit
