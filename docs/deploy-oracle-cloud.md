@@ -221,6 +221,7 @@ S3_BUCKET=<nome del bucket>
 S3_ACCESS_KEY=<chiave di accesso>
 S3_SECRET_KEY=<chiave segreta>
 S3_FORCE_PATH_STYLE=false   # true solo per un archivio self-hosted (es. un altro MinIO in produzione)
+S3_RELEASES_BUCKET=<bucket dei rilasci>   # facoltativo: APK Android per /app-desktop (ADR 0024); il token S3_* deve leggerlo
 ```
 
 poi `docker compose up -d` nella cartella `/opt/civilbeefy`. Il bucket va creato a mano dal

@@ -6,6 +6,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { RouterLink } from '@angular/router';
+import { API_URL } from '../../core/api/api-url';
 import { BrandingService } from '../../core/branding/branding.service';
 import { isPackagedDesktopApp } from '../../core/platform';
 
@@ -23,18 +24,26 @@ export interface DesktopRelease {
   date: string;
   setup: DesktopFile;
   msi: DesktopFile;
-  /** APK Android: manca se la build Android di quel rilascio non è riuscita. */
-  android?: DesktopFile;
+}
+
+/** Risposta di GET /api/releases/android (ADR 0024). L'url è firmato e scade in pochi minuti. */
+export interface AndroidRelease {
+  version: string;
+  file: string;
+  size: number;
+  sha256: string;
+  url: string;
 }
 
 /**
  * Pagina pubblica di download dell'app installabile: Windows e Android.
  *
- * I pacchetti sono nell'immagine web dello stesso rilascio (Release immagini): ogni server
- * offre l'app della propria versione. Un solo pacchetto per tutti i clienti: al primo avvio
- * l'utente indica l'indirizzo di questo server, mostrato qui da copiare.
+ * Gli installer Windows sono nell'immagine web dello stesso rilascio (Release immagini). L'APK sta
+ * nello storage S3 dei rilasci (ADR 0024): l'API ne restituisce i dati e, al clic su «Scarica», un
+ * URL firmato fresco. Un solo pacchetto per tutti i clienti: al primo avvio l'utente indica
+ * l'indirizzo di questo server, mostrato qui da copiare.
  *
- * L'APK è facoltativo: se la build Android non è riuscita la pagina mostra solo Windows.
+ * L'APK è facoltativo: se non è stato pubblicato la pagina offre solo Windows.
  */
 @Component({
   selector: 'app-desktop-download',
@@ -113,16 +122,16 @@ export interface DesktopRelease {
             </p>
 
             <h2><mat-icon>android</mat-icon>Android</h2>
-            @if (r.android; as apk) {
+            @if (android(); as apk) {
               <div class="download">
-                <a
+                <button
                   mat-flat-button
-                  [href]="'downloads/' + apk.file"
-                  download
+                  [disabled]="downloadingApk()"
+                  (click)="downloadApk()"
                   data-testid="download-apk"
                 >
                   <mat-icon>download</mat-icon>Scarica per Android
-                </a>
+                </button>
                 <span class="muted">{{ apk.size / 1048576 | number: '1.0-1' }} MB</span>
               </div>
               <ol class="steps">
@@ -149,7 +158,7 @@ export interface DesktopRelease {
             <p class="muted hash">
               SHA-256 {{ r.setup.file }}: {{ r.setup.sha256 }}<br />
               SHA-256 {{ r.msi.file }}: {{ r.msi.sha256 }}
-              @if (r.android; as apk) {
+              @if (android(); as apk) {
                 <br />SHA-256 {{ apk.file }}: {{ apk.sha256 }}
               }
             </p>
@@ -219,11 +228,14 @@ export interface DesktopRelease {
 export class DesktopDownloadPage {
   readonly branding = inject(BrandingService);
   private readonly clipboard = inject(Clipboard);
+  private readonly apiUrl = inject(API_URL);
 
   /** Nell'app già installata (desktop o Android) la pagina non offre il download. */
   readonly desktop = isPackagedDesktopApp();
   readonly loading = signal(!this.desktop);
   readonly release = signal<DesktopRelease | null>(null);
+  readonly android = signal<AndroidRelease | null>(null);
+  readonly downloadingApk = signal(false);
   readonly copied = signal(false);
 
   /** Indirizzo da inserire al primo avvio dell'app: questo sito (con l'eventuale percorso base). */
@@ -235,22 +247,52 @@ export class DesktopDownloadPage {
     }
   }
 
+  /** Chiede un URL firmato nuovo (dura pochi minuti) e avvia il download dell'APK. */
+  async downloadApk(): Promise<void> {
+    this.downloadingApk.set(true);
+    try {
+      const apk = await this.fetchAndroid();
+      if (apk) {
+        window.location.assign(apk.url);
+      }
+    } finally {
+      this.downloadingApk.set(false);
+    }
+  }
+
   copy(): void {
     this.copied.set(this.clipboard.copy(this.serverUrl));
   }
 
+  private async fetchAndroid(): Promise<AndroidRelease | null> {
+    try {
+      const response = await fetch(`${this.apiUrl}/releases/android`, { cache: 'no-store' });
+      const apk = response.ok ? ((await response.json()) as AndroidRelease) : null;
+      return apk?.url && apk.file ? apk : null;
+    } catch {
+      return null;
+    }
+  }
+
   private async load(): Promise<void> {
+    try {
+      const [release, apk] = await Promise.all([this.fetchDesktop(), this.fetchAndroid()]);
+      this.release.set(release);
+      this.android.set(apk);
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  private async fetchDesktop(): Promise<DesktopRelease | null> {
     try {
       const response = await fetch(new URL('downloads/desktop.json', document.baseURI).href, {
         cache: 'no-cache',
       });
       const release = response.ok ? ((await response.json()) as DesktopRelease) : null;
-      // setup e msi sono sempre presenti; android solo se la build Android è riuscita.
-      this.release.set(release?.setup?.file && release.msi?.file ? release : null);
+      return release?.setup?.file && release.msi?.file ? release : null;
     } catch {
-      this.release.set(null);
-    } finally {
-      this.loading.set(false);
+      return null;
     }
   }
 }

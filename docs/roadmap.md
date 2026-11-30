@@ -66,6 +66,7 @@ Si ripaga entro la seconda PR: serve a non ri-scoprire il progetto a ogni sessio
 | 0.5 | **Backup fuori sito** (l'archivio oggi resta sulla stessa macchina) e **prova di ripristino** documentata | — | ⬜ |
 | 0.6 | Hook `SessionStart`: branch, PR aperta, prossima voce di roadmap, primo numero Flyway libero | — | ✅ |
 | 0.7 | Monolite modulare e nomi in italiano: backend in 21 moduli a strati senza cicli (`ArchitetturaModulareTest`), cartelle e classi del frontend in italiano ([ADR 0023](decisioni/0023-monolite-modulare-nomi-italiani.md)) | — | ✅ |
+| 0.8 | APK Android nello storage S3, non nell'immagine web: job `apk-s3`, `GET /api/releases/android` con URL firmato, pagina `/app-desktop` ([ADR 0024](decisioni/0024-apk-su-storage-s3.md)) | — | 🟨 |
 
 > La 0.5 è il rischio singolo più grande del progetto: un backup mai ripristinato non è un backup.
 

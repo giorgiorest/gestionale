@@ -185,6 +185,7 @@ services:
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?impostare S3_ACCESS_KEY nel .env}
       S3_SECRET_KEY: ${S3_SECRET_KEY:?impostare S3_SECRET_KEY nel .env}
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
+      # Pacchetti dell'app (ADR 0024): bucket dedicato, stesso account e stesse chiavi. Vuoto = senza download dell'APK.
       S3_RELEASES_BUCKET: ${S3_RELEASES_BUCKET:-}
 
   web:

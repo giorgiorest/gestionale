@@ -30,7 +30,7 @@ s3_bucket="${8:-}"
 s3_access_key="${9:-}"
 s3_secret_key="${10:-}"
 s3_force_path_style="${11:-false}"
-s3_releases_bucket="${12:-}"   # <-- NUOVO: dodicesimo argomento, passato dal workflow
+s3_releases_bucket="${12:-}"
 
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
 # Attende gli aggiornamenti automatici già in corso (macchina appena creata) invece di fallire.

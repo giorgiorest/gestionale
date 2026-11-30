@@ -117,6 +117,17 @@ gestionale:
     allowed-mime-types: ${ATTACHMENTS_ALLOWED_MIME_TYPES:image/jpeg,image/png,image/heic,image/webp,application/pdf}
     # Durata dell'URL firmato: "ordine di minuti" (ADR 0016).
     presigned-url-duration: ${ATTACHMENTS_PRESIGNED_URL_DURATION:PT10M}
+  releases:
+    # Pacchetti dell'app (ADR 0024): stesso account S3 degli allegati, bucket dedicato. Senza
+    # S3_RELEASES_BUCKET la funzione è spenta e la pagina /app-desktop non offre l'APK.
+    s3:
+      endpoint: ${S3_ENDPOINT:}
+      region: ${S3_REGION:us-east-1}
+      bucket: ${S3_RELEASES_BUCKET:}
+      access-key: ${S3_ACCESS_KEY:}
+      secret-key: ${S3_SECRET_KEY:}
+      force-path-style: ${S3_FORCE_PATH_STYLE:true}
+    presigned-url-duration: ${RELEASES_PRESIGNED_URL_DURATION:PT10M}
 
 ---
 spring:
