@@ -127,7 +127,7 @@ export class RapportiniService {
       date: updated.date,
       weather: updated.weather,
       notes: updated.notes,
-    });
+    }, { baseVersion: report.version });
     await this.refresh(updated.commessaId);
     void this.sync.flush();
   }

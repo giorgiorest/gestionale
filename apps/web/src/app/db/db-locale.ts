@@ -1,5 +1,5 @@
 import { InjectionToken } from '@angular/core';
-import Dexie, { Table } from 'dexie';
+import Dexie, { DexieOptions, Table } from 'dexie';
 
 /** Tipo di modifica registrata nella outbox. */
 export type OutboxOperation = 'create' | 'update' | 'delete';
@@ -18,6 +18,14 @@ export interface OutboxEntry {
   attempts: number;
   /** Ultimo errore definitivo del server (es. dati non validi): la voce resta in coda da correggere. */
   lastError?: string;
+  /**
+   * Versione del record sul server da cui parte questa modifica (roadmap 1.5, ADR 0029): viene
+   * inviata come `If-Match`. Assente per i record creati sul dispositivo e per le entità che non
+   * controllano la versione: vale l'ultima scrittura.
+   */
+  baseVersion?: number;
+  /** Il server ha rifiutato la modifica perché il record è cambiato: stato attuale del server. */
+  conflict?: { server: Record<string, unknown> };
 }
 
 /** Copia locale di un cliente (stesso schema dell'API). */
@@ -111,6 +119,8 @@ export interface RapportinoLocale {
   status: string;
   submittedAt: string | null;
   closedAt: string | null;
+  /** Versione sul server (blocco ottimistico, ADR 0029): assente finché il record non è stato sincronizzato. */
+  version?: number;
   updatedAt: string;
 }
 
@@ -218,8 +228,8 @@ export class DbLocale extends Dexie {
 
   // Nota: in Dexie si dichiarano solo chiave primaria e indici; i campi non indicizzati
   // (es. OutboxEntry.lastError) si aggiungono senza nuova versione.
-  constructor(name = 'gestionale') {
-    super(name);
+  constructor(name = 'gestionale', options?: DexieOptions) {
+    super(name, options);
     this.version(1).stores({
       outbox: 'id, createdAt, entity',
       customers: 'id, tenantId, updatedAt',

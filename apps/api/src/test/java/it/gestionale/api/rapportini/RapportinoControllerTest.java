@@ -97,6 +97,13 @@ class RapportinoControllerTest extends TestIntegrazioneBase {
                 .contentType(MediaType.APPLICATION_JSON).content(json));
     }
 
+    private ResultActions putReportIfMatch(UUID tenant, String role, UUID id, long version, String json)
+            throws Exception {
+        return mvc.perform(put("/api/daily-reports/" + id).with(JwtDiTest.user(tenant, role))
+                .header("If-Match", "\"" + version + "\"")
+                .contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
     private ResultActions deleteReport(UUID tenant, String role, UUID id) throws Exception {
         return mvc.perform(delete("/api/daily-reports/" + id).with(JwtDiTest.user(tenant, role)));
     }
@@ -137,6 +144,59 @@ class RapportinoControllerTest extends TestIntegrazioneBase {
         mvc.perform(get("/api/daily-reports/" + id).with(JwtDiTest.user(tenantA, "viewer")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.weather").value("Pioggia"));
+    }
+
+    @Test
+    void ifMatchAcceptsCurrentVersionAndRejectsStaleOneWithServerState() throws Exception {
+        UUID id = UUID.randomUUID();
+        putReport(tenantA, "capocantiere", id, body(commessaA, "2026-06-01", "Sereno")).andExpect(status().isOk());
+
+        // Primo dispositivo: parte dalla versione 0 e scrive.
+        putReportIfMatch(tenantA, "capocantiere", id, 0, body(commessaA, "2026-06-01", "Pioggia"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1));
+
+        // Secondo dispositivo, rimasto offline, parte ancora dalla versione 0: conflitto.
+        putReportIfMatch(tenantA, "capocantiere", id, 0, body(commessaA, "2026-06-01", "Vento"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.type").value("urn:gestionale:conflitto-versione"))
+                .andExpect(jsonPath("$.current.weather").value("Pioggia"))
+                .andExpect(jsonPath("$.current.version").value(1));
+
+        // Il server non è stato toccato dalla scrittura rifiutata.
+        mvc.perform(get("/api/daily-reports/" + id).with(JwtDiTest.user(tenantA, "viewer")))
+                .andExpect(jsonPath("$.weather").value("Pioggia"))
+                .andExpect(jsonPath("$.version").value(1));
+
+        // Dopo aver visto la versione del server, il client può scrivere da quella.
+        putReportIfMatch(tenantA, "capocantiere", id, 1, body(commessaA, "2026-06-01", "Vento"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.weather").value("Vento"));
+    }
+
+    @Test
+    void ifMatchResendOfAlreadyAppliedWriteIsNotAConflict() throws Exception {
+        UUID id = UUID.randomUUID();
+        putReport(tenantA, "capocantiere", id, body(commessaA, "2026-06-01", "Sereno")).andExpect(status().isOk());
+        String json = body(commessaA, "2026-06-01", "Pioggia");
+
+        putReportIfMatch(tenantA, "capocantiere", id, 0, json).andExpect(status().isOk());
+        // Risposta persa: la outbox reinvia la stessa scrittura con la stessa versione di partenza.
+        putReportIfMatch(tenantA, "capocantiere", id, 0, json)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.weather").value("Pioggia"));
+    }
+
+    @Test
+    void invalidIfMatchIsBadRequestAndMissingHeaderKeepsLastWriteWins() throws Exception {
+        UUID id = UUID.randomUUID();
+        putReport(tenantA, "capocantiere", id, body(commessaA, "2026-06-01", "Sereno")).andExpect(status().isOk());
+
+        mvc.perform(put("/api/daily-reports/" + id).with(JwtDiTest.user(tenantA, "capocantiere"))
+                .header("If-Match", "abc")
+                .contentType(MediaType.APPLICATION_JSON).content(body(commessaA, "2026-06-01", "Pioggia")))
+                .andExpect(status().isBadRequest());
+        putReport(tenantA, "capocantiere", id, body(commessaA, "2026-06-01", "Vento")).andExpect(status().isOk());
     }
 
     @Test

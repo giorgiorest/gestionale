@@ -3,6 +3,7 @@ import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDividerModule } from '@angular/material/divider';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
 import { MatMenuModule } from '@angular/material/menu';
@@ -22,6 +23,7 @@ import { AbilitazioniService } from '../abilitazioni/abilitazioni.service';
 import { CampanellaNotificheComponent } from '../notifiche/campanella-notifiche.component';
 import { NotificheService } from '../notifiche/notifiche.service';
 import { ProfiloService, ROLE_LABELS } from '../profilo/profilo.service';
+import { ConflittiDialog } from '../sincronizzazione/conflitti-dialog';
 import { SincronizzazioneService } from '../sincronizzazione/sincronizzazione.service';
 
 /** Voce del menu laterale, mostrata solo se l'utente ha il permesso e il piano la include. */
@@ -79,6 +81,18 @@ const NAV: NavItem[] = [
       <span class="spacer"></span>
       @if (profile.me()?.tenant; as tenant) {
         <span class="tenant" data-testid="tenant">{{ tenant.name }}</span>
+      }
+      @if (sync.conflicts() > 0) {
+        <button
+          mat-button
+          class="conflicts"
+          (click)="openConflicts()"
+          data-testid="conflicts"
+          [attr.aria-label]="sync.conflicts() + ' modifiche in conflitto da risolvere'"
+        >
+          <mat-icon aria-hidden="true">warning</mat-icon>
+          {{ sync.conflicts() }} da risolvere
+        </button>
       }
       @if (sync.pending() > 0) {
         <span
@@ -254,6 +268,7 @@ export class ShellComponent {
   readonly profile = inject(ProfiloService);
   readonly notifications = inject(NotificheService);
   readonly sync = inject(SincronizzazioneService);
+  private readonly dialog = inject(MatDialog);
   private readonly entitlements = inject(AbilitazioniService);
   private readonly attachments = inject(AllegatiService);
 
@@ -274,6 +289,10 @@ export class ShellComponent {
 
   readonly displayName = computed(() => this.profile.me()?.name ?? this.profile.me()?.username ?? '');
   readonly roles = computed(() => (this.profile.me()?.roles ?? []).map((r) => ROLE_LABELS[r] ?? r).join(', '));
+
+  openConflicts(): void {
+    this.dialog.open(ConflittiDialog, { width: '640px', maxWidth: '95vw' });
+  }
 
   constructor() {
     void this.profile.load();
