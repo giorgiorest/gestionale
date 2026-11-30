@@ -4,6 +4,7 @@ import { HttpRequest } from '@angular/common/http';
 import { TestRequest, HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { API_URL } from '../api/api-url';
+import { AutenticazioneService } from '../autenticazione/autenticazione.service';
 import { ProfiloService } from '../profilo/profilo.service';
 import { LOCAL_DB, DbLocale } from '../../db/db-locale';
 import { SincronizzazioneService } from './sincronizzazione.service';
@@ -19,8 +20,12 @@ describe('SyncService', () => {
   let db: DbLocale;
   let service: SincronizzazioneService;
   let http: HttpTestingController;
+  let rinnovoRiesce: boolean;
+  let rinnovi: number;
 
   beforeEach(() => {
+    rinnovoRiesce = true;
+    rinnovi = 0;
     db = nuovoDb();
     TestBed.configureTestingModule({
       providers: [
@@ -29,6 +34,15 @@ describe('SyncService', () => {
         { provide: API_URL, useValue: '/api' },
         { provide: LOCAL_DB, useValue: db },
         { provide: ProfiloService, useValue: { load: async () => ({ tenant: { id: TENANT } }) } },
+        {
+          provide: AutenticazioneService,
+          useValue: {
+            rinnova: async () => {
+              rinnovi++;
+              return rinnovoRiesce;
+            },
+          },
+        },
       ],
     });
     service = TestBed.inject(SincronizzazioneService);
@@ -123,6 +137,56 @@ describe('SyncService', () => {
     const rimaste = await outbox();
     expect(rimaste).toHaveLength(1);
     expect(rimaste[0].lastError).toBe('HTTP 400');
+  });
+
+  it('401: rinnova il token e rimanda la stessa modifica', async () => {
+    await service.enqueue('customers', 'create', { id: 'c1', name: 'Rossi' });
+
+    const done = service.flush();
+    (await ottieni('/api/customers/c1')).flush({}, { status: 401, statusText: 'Unauthorized' });
+    (await ottieni('/api/customers/c1')).flush({});
+
+    expect(await done).toBe(1);
+    expect(rinnovi).toBe(1);
+    expect(await outbox()).toEqual([]);
+    expect(service.esitoInvio()).toBeNull();
+  });
+
+  it('401 con rinnovo fallito: la voce resta in coda e l\'esito parla di sessione scaduta', async () => {
+    rinnovoRiesce = false;
+    await service.enqueue('customers', 'create', { id: 'c1', name: 'Rossi' });
+
+    const done = service.flush();
+    (await ottieni('/api/customers/c1')).flush({}, { status: 401, statusText: 'Unauthorized' });
+
+    expect(await done).toBe(0);
+    expect(await outbox()).toHaveLength(1);
+    expect(service.pending()).toBe(1);
+    expect(service.esitoInvio()).toContain('Sessione scaduta');
+  });
+
+  it('un errore definitivo lascia nell\'esito il motivo del rifiuto', async () => {
+    await service.enqueue('customers', 'create', { id: 'c1', name: '' });
+
+    const done = service.flush();
+    (await ottieni('/api/customers/c1')).flush({}, { status: 403, statusText: 'Forbidden' });
+
+    expect(await done).toBe(0);
+    expect(service.esitoInvio()).toBe('Modifica rifiutata dal server (customers): HTTP 403');
+  });
+
+  it('un invio riuscito azzera l\'esito precedente', async () => {
+    await service.enqueue('customers', 'create', { id: 'c1', name: 'Rossi' });
+    const fallito = service.flush();
+    (await ottieni('/api/customers/c1')).error(new ProgressEvent('error'));
+    await fallito;
+    expect(service.esitoInvio()).toContain('Server non raggiungibile');
+
+    const riuscito = service.flush();
+    (await ottieni('/api/customers/c1')).flush({});
+    await riuscito;
+
+    expect(service.esitoInvio()).toBeNull();
   });
 
   it('pendingByEntity restituisce l\'ultima operazione in coda per ogni id', async () => {
