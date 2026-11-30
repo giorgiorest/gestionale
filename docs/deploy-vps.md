@@ -173,10 +173,12 @@ voci: [`infra/deploy/oracle/.env.example`](../infra/deploy/oracle/.env.example).
 
 A ogni merge su `main`, **Release immagini**:
 
-1. costruisce l'app desktop per Windows;
-2. pubblica su GHCR le immagini di API e web (con gli installer) per amd64 e arm64;
-3. apre l'issue **«Rilascio pronto»** e aspetta il tuo **`/deploy`** (vedi passo 5);
-4. dopo `/deploy` esegue **Deploy** per la stessa versione, nello stesso run.
+1. pubblica su GHCR le immagini di API e web per amd64 e arm64;
+2. apre l'issue **«Rilascio pronto»** e aspetta il tuo **`/deploy`** (vedi passo 5);
+3. dopo `/deploy` esegue **Deploy** per la stessa versione, nello stesso run.
+
+L'app per Windows e Android non fa parte di questo rilascio: la pubblicano nel bucket S3 dei rilasci
+**Pubblica desktop** e **Pubblica APK** ([ADR 0024](decisioni/0024-apk-su-storage-s3.md)).
 
 **Deploy**:
 

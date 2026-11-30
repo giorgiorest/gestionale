@@ -57,25 +57,20 @@ e dal menu utente (nascosta dentro l'app già installata). La pagina mostra:
 
 Come ci arrivano i pacchetti:
 
-1. a ogni merge su `main` il workflow **Release immagini** richiama **CI Desktop** (Windows) e
-   **CI Android** (Linux, l'APK segue una strada propria: vedi «APK Android su S3» sotto);
-2. `infra/docker/web/prepare-desktop-downloads.sh` copia i pacchetti in `apps/web/public/downloads/`
-   come `civilbeefy-setup.exe` e `civilbeefy.msi`, con `desktop.json` (versione,
-   commit, data, dimensioni, SHA-256);
-3. finiscono nell'**immagine web** dello stesso commit: con **Deploy** ogni server offre l'app della
-   propria versione, e un ritorno indietro riporta anche i pacchetti precedenti.
+1. quando su `main` cambia `apps/web` o `apps/desktop`, **Pubblica desktop** costruisce gli installer
+   (**CI Desktop**, Windows) e **Pubblica APK** l'APK (**CI Android**, Linux): due workflow
+   indipendenti dal rilascio del server (**Release immagini**);
+2. `.github/scripts/pubblica-rilascio-s3.sh` li carica nel bucket `releases` con nomi fissi
+   (`civilbeefy-setup.exe`, `civilbeefy.msi`, `civilbeefy.apk`) in
+   `releases/<windows|android>/<commit>/`, e poi scrive `releases/<piattaforma>/latest.json`
+   (versione, commit, data, dimensioni, SHA-256);
+3. la pagina chiede all'API `GET /api/releases/windows` e `GET /api/releases/android` i dati e, al
+   clic su «Scarica», un URL firmato di 10 minuti ([ADR 0024](../../docs/decisioni/0024-apk-su-storage-s3.md)).
 
-Se la build desktop fallisce le immagini escono comunque, senza pacchetti: la pagina dice che il
-download non è disponibile. Se manca l'APK la pagina offre il solo Windows.
-Per provarla in locale basta mettere dei file in `apps/web/public/downloads/` (cartella ignorata
-da git) con lo script sopra.
-
-### APK Android su S3 ([ADR 0024](../../docs/decisioni/0024-apk-su-storage-s3.md))
-
-L'APK non sta nell'immagine web. Il job `apk-s3` di **Release immagini** (solo `main`, environment
-`production`) lo carica nel bucket `releases` come `releases/android/civilbeefy-<commit>.apk` e poi
-scrive `releases/android/latest.json`. La pagina `/app-desktop` chiede all'API
-`GET /api/releases/android` i dati e, al clic, un URL firmato di 10 minuti.
+I pacchetti non sono nell'immagine web: un APK o un installer nuovo si pubblica senza ricostruire le
+immagini, e viceversa. Se manca una piattaforma la pagina offre l'altra; senza nessuna dice che il
+download non è disponibile. I workflow partono su `main` con la variabile di repository
+`BUILD_DESKTOP` / `BUILD_ANDROID` = `true`, oppure a mano da Actions → **Run workflow**.
 
 Configurazione, nell'environment `production` di GitHub:
 
@@ -87,14 +82,18 @@ Configurazione, nell'environment `production` di GitHub:
 
 Il server riceve `S3_RELEASES_BUCKET` dal workflow **Prepara server** e legge il bucket con le
 chiavi `S3_*` già in uso: il loro token deve includere anche il bucket `releases`. Per ripristinare
-una versione precedente basta riscrivere `latest.json` con i dati di un vecchio `civilbeefy-<commit>.apk`.
+una versione precedente basta riscrivere `latest.json` con i dati di una vecchia cartella
+`<commit>/`. Le cartelle dei commit si accumulano: imposta in Cloudflare R2 una regola di ciclo di
+vita sul bucket (eliminare gli oggetti con prefisso `releases/` dopo, per esempio, 90 giorni).
+In locale la pagina funziona solo con un bucket raggiungibile: senza `S3_RELEASES_BUCKET`
+l'API risponde 404 e la pagina dice che l'app non è disponibile.
 
 ## Scaricare l'MSI dalla CI (senza installare nulla)
 
 Le pull request che toccano `apps/web` o `apps/desktop` fanno partire **CI Desktop**, che crea gli
-installer su Windows; su `main` li crea **Release immagini** (job `desktop`).
+installer su Windows; su `main` li crea **Pubblica desktop**.
 
-1. GitHub → repository → **Actions** → **Release immagini** (per `main`) o **CI Desktop** (per una PR) → l'esecuzione che interessa.
+1. GitHub → repository → **Actions** → **Pubblica desktop** (per `main`) o **CI Desktop** (per una PR) → l'esecuzione che interessa.
 2. In fondo alla pagina, sezione **Artifacts**: scarica `gestionale-desktop-windows` (zip).
 3. Dentro ci sono `Civil Beefy_<versione>_x64_it-IT.msi` e `Civil Beefy_<versione>_x64-setup.exe`.
 
@@ -199,7 +198,7 @@ non va rigenerato con `tauri android init` senza rimettere quelle modifiche.
 
 Il workflow **CI Android** (`.github/workflows/android.yml`) gira sulle pull request che toccano
 `apps/web` o `apps/desktop` e a mano (*Actions → CI Android → Run workflow*); su `main` lo richiama
-**Release immagini**. Pubblica l'artifact `gestionale-android-apk`.
+**Pubblica APK**. Pubblica l'artifact `gestionale-android-apk`.
 
 ```bash
 gh run download --repo giorgiorest/gestionale --name gestionale-android-apk

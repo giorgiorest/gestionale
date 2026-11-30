@@ -10,40 +10,46 @@ import { API_URL } from '../../core/api/api-url';
 import { BrandingService } from '../../core/branding/branding.service';
 import { isPackagedDesktopApp } from '../../core/platform';
 
-/** Un pacchetto pubblicato in downloads/ (vedi infra/docker/web/prepare-desktop-downloads.sh). */
-export interface DesktopFile {
-  file: string;
-  size: number;
-  sha256: string;
-}
-
-/** Contenuto di downloads/desktop.json, scritto dalla pipeline di rilascio. */
-export interface DesktopRelease {
-  version: string;
-  commit: string;
-  date: string;
-  setup: DesktopFile;
-  msi: DesktopFile;
-}
-
-/** Risposta di GET /api/releases/android (ADR 0024). L'url è firmato e scade in pochi minuti. */
-export interface AndroidRelease {
-  version: string;
+/** Un installer Windows: l'url è firmato e scade in pochi minuti (ADR 0024). */
+export interface WindowsFile {
   file: string;
   size: number;
   sha256: string;
   url: string;
 }
 
+/** Risposta di GET /api/releases/windows. */
+export interface WindowsRelease {
+  version: string;
+  commit: string;
+  date: string;
+  setup: WindowsFile;
+  msi: WindowsFile;
+}
+
+/** Risposta di GET /api/releases/android: l'url è firmato e scade in pochi minuti. */
+export interface AndroidRelease {
+  version: string;
+  commit: string;
+  date: string;
+  file: string;
+  size: number;
+  sha256: string;
+  url: string;
+}
+
+/** Pacchetto che l'utente può scaricare dalla pagina. */
+export type Pacchetto = 'setup' | 'msi' | 'apk';
+
 /**
  * Pagina pubblica di download dell'app installabile: Windows e Android.
  *
- * Gli installer Windows sono nell'immagine web dello stesso rilascio (Release immagini). L'APK sta
- * nello storage S3 dei rilasci (ADR 0024): l'API ne restituisce i dati e, al clic su «Scarica», un
- * URL firmato fresco. Un solo pacchetto per tutti i clienti: al primo avvio l'utente indica
- * l'indirizzo di questo server, mostrato qui da copiare.
+ * Gli installer e l'APK stanno nello storage S3 dei rilasci (ADR 0024): l'API ne restituisce i dati
+ * e, al clic su «Scarica», un URL firmato fresco (scade in pochi minuti). Un solo pacchetto per
+ * tutti i clienti: al primo avvio l'utente indica l'indirizzo di questo server, mostrato qui da
+ * copiare.
  *
- * L'APK è facoltativo: se non è stato pubblicato la pagina offre solo Windows.
+ * Ogni piattaforma è facoltativa: se non è stata pubblicata la pagina offre solo l'altra.
  */
 @Component({
   selector: 'app-desktop-download',
@@ -72,10 +78,11 @@ export interface AndroidRelease {
             <p>Stai già usando l'app installata.</p>
           } @else if (loading()) {
             <mat-spinner diameter="32" />
-          } @else if (release(); as r) {
+          } @else if (windows() || android()) {
+            @let ultima = windows() ?? android();
             <p>
-              Versione {{ r.version }} · {{ r.date | date: 'd MMMM y' }}. Al primo avvio l'app
-              chiede l'<strong>indirizzo del server</strong>, lo stesso per Windows e Android:
+              Versione {{ ultima?.version }} · {{ ultima?.date | date: 'd MMMM y' }}. Al primo avvio
+              l'app chiede l'<strong>indirizzo del server</strong>, lo stesso per Windows e Android:
             </p>
             <div class="server">
               <code data-testid="server-url">{{ serverUrl }}</code>
@@ -87,47 +94,58 @@ export interface AndroidRelease {
             </div>
 
             <h2><mat-icon>desktop_windows</mat-icon>Windows</h2>
-            <div class="download">
-              <a
-                mat-flat-button
-                [href]="'downloads/' + r.setup.file"
-                download
-                data-testid="download-setup"
-              >
-                <mat-icon>download</mat-icon>Scarica per Windows
-              </a>
-              <span class="muted">{{ r.setup.size / 1048576 | number: '1.0-1' }} MB</span>
-            </div>
-            <ol class="steps">
-              <li>Apri il file scaricato. Non servono permessi di amministratore.</li>
-              <li>
-                Se Windows mostra <strong>«PC protetto da Windows»</strong>, scegli
-                <strong>Ulteriori informazioni</strong> e poi <strong>Esegui comunque</strong>:
-                l'app non è ancora firmata digitalmente.
-              </li>
-              <li>
-                Inserisci l'indirizzo del server qui sopra e accedi con le solite credenziali.
-              </li>
-            </ol>
-            <p class="muted">
-              Serve Windows 10 o 11 a 64 bit. Se manca il componente Microsoft Edge WebView2,
-              l'installazione lo scarica da sola.
-            </p>
-            <p>
-              Per il reparto IT, pacchetto MSI per l'installazione centralizzata:
-              <a [href]="'downloads/' + r.msi.file" download data-testid="download-msi">{{
-                r.msi.file
-              }}</a>
-              ({{ r.msi.size / 1048576 | number: '1.0-1' }} MB).
-            </p>
+            @if (windows(); as w) {
+              <div class="download">
+                <button
+                  mat-flat-button
+                  [disabled]="downloading() !== null"
+                  (click)="download('setup')"
+                  data-testid="download-setup"
+                >
+                  <mat-icon>download</mat-icon>Scarica per Windows
+                </button>
+                <span class="muted">{{ w.setup.size / 1048576 | number: '1.0-1' }} MB</span>
+              </div>
+              <ol class="steps">
+                <li>Apri il file scaricato. Non servono permessi di amministratore.</li>
+                <li>
+                  Se Windows mostra <strong>«PC protetto da Windows»</strong>, scegli
+                  <strong>Ulteriori informazioni</strong> e poi <strong>Esegui comunque</strong>:
+                  l'app non è ancora firmata digitalmente.
+                </li>
+                <li>
+                  Inserisci l'indirizzo del server qui sopra e accedi con le solite credenziali.
+                </li>
+              </ol>
+              <p class="muted">
+                Serve Windows 10 o 11 a 64 bit. Se manca il componente Microsoft Edge WebView2,
+                l'installazione lo scarica da sola.
+              </p>
+              <p>
+                Per il reparto IT, pacchetto MSI per l'installazione centralizzata:
+                <button
+                  mat-button
+                  [disabled]="downloading() !== null"
+                  (click)="download('msi')"
+                  data-testid="download-msi"
+                >
+                  {{ w.msi.file }}
+                </button>
+                ({{ w.msi.size / 1048576 | number: '1.0-1' }} MB).
+              </p>
+            } @else {
+              <p class="muted" data-testid="windows-not-available">
+                L'app per Windows non è ancora disponibile.
+              </p>
+            }
 
             <h2><mat-icon>android</mat-icon>Android</h2>
             @if (android(); as apk) {
               <div class="download">
                 <button
                   mat-flat-button
-                  [disabled]="downloadingApk()"
-                  (click)="downloadApk()"
+                  [disabled]="downloading() !== null"
+                  (click)="download('apk')"
                   data-testid="download-apk"
                 >
                   <mat-icon>download</mat-icon>Scarica per Android
@@ -151,15 +169,17 @@ export interface AndroidRelease {
               </p>
             } @else {
               <p class="muted" data-testid="android-not-available">
-                L'app Android non è disponibile per questa versione del server.
+                L'app Android non è ancora disponibile.
               </p>
             }
 
             <p class="muted hash">
-              SHA-256 {{ r.setup.file }}: {{ r.setup.sha256 }}<br />
-              SHA-256 {{ r.msi.file }}: {{ r.msi.sha256 }}
+              @if (windows(); as w) {
+                SHA-256 {{ w.setup.file }}: {{ w.setup.sha256 }}<br />
+                SHA-256 {{ w.msi.file }}: {{ w.msi.sha256 }}<br />
+              }
               @if (android(); as apk) {
-                <br />SHA-256 {{ apk.file }}: {{ apk.sha256 }}
+                SHA-256 {{ apk.file }}: {{ apk.sha256 }}
               }
             </p>
           } @else {
@@ -233,9 +253,10 @@ export class DesktopDownloadPage {
   /** Nell'app già installata (desktop o Android) la pagina non offre il download. */
   readonly desktop = isPackagedDesktopApp();
   readonly loading = signal(!this.desktop);
-  readonly release = signal<DesktopRelease | null>(null);
+  readonly windows = signal<WindowsRelease | null>(null);
   readonly android = signal<AndroidRelease | null>(null);
-  readonly downloadingApk = signal(false);
+  /** Pacchetto di cui si sta chiedendo l'URL firmato: mentre c'è, i pulsanti restano spenti. */
+  readonly downloading = signal<Pacchetto | null>(null);
   readonly copied = signal(false);
 
   /** Indirizzo da inserire al primo avvio dell'app: questo sito (con l'eventuale percorso base). */
@@ -247,16 +268,19 @@ export class DesktopDownloadPage {
     }
   }
 
-  /** Chiede un URL firmato nuovo (dura pochi minuti) e avvia il download dell'APK. */
-  async downloadApk(): Promise<void> {
-    this.downloadingApk.set(true);
+  /** Chiede un URL firmato nuovo (dura pochi minuti) e avvia il download del pacchetto. */
+  async download(pacchetto: Pacchetto): Promise<void> {
+    this.downloading.set(pacchetto);
     try {
-      const apk = await this.fetchAndroid();
-      if (apk) {
-        window.location.assign(apk.url);
+      const url =
+        pacchetto === 'apk'
+          ? (await this.fetchAndroid())?.url
+          : (await this.fetchWindows())?.[pacchetto].url;
+      if (url) {
+        window.location.assign(url);
       }
     } finally {
-      this.downloadingApk.set(false);
+      this.downloading.set(null);
     }
   }
 
@@ -274,25 +298,23 @@ export class DesktopDownloadPage {
     }
   }
 
-  private async load(): Promise<void> {
+  private async fetchWindows(): Promise<WindowsRelease | null> {
     try {
-      const [release, apk] = await Promise.all([this.fetchDesktop(), this.fetchAndroid()]);
-      this.release.set(release);
-      this.android.set(apk);
-    } finally {
-      this.loading.set(false);
+      const response = await fetch(`${this.apiUrl}/releases/windows`, { cache: 'no-store' });
+      const windows = response.ok ? ((await response.json()) as WindowsRelease) : null;
+      return windows?.setup?.url && windows.msi?.url ? windows : null;
+    } catch {
+      return null;
     }
   }
 
-  private async fetchDesktop(): Promise<DesktopRelease | null> {
+  private async load(): Promise<void> {
     try {
-      const response = await fetch(new URL('downloads/desktop.json', document.baseURI).href, {
-        cache: 'no-cache',
-      });
-      const release = response.ok ? ((await response.json()) as DesktopRelease) : null;
-      return release?.setup?.file && release.msi?.file ? release : null;
-    } catch {
-      return null;
+      const [windows, android] = await Promise.all([this.fetchWindows(), this.fetchAndroid()]);
+      this.windows.set(windows);
+      this.android.set(android);
+    } finally {
+      this.loading.set(false);
     }
   }
 }

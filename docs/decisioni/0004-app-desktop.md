@@ -64,6 +64,15 @@ La web app esiste già (Angular; oggi con Angular Material, ADR 0006) e deve res
 - Non cambia nulla sopra: resta un solo workflow (*Release immagini*), un solo deploy, stessa
   immagine web con gli installer dentro.
 
+## Aggiornamento — installer su S3 (novembre 2026)
+
+- Gli installer Windows non stanno più nell'immagine web: li carica **Pubblica desktop** nel bucket S3
+  dei rilasci e la pagina `/app-desktop` li scarica con URL firmati dall'API ([ADR 0024](0024-apk-su-storage-s3.md)).
+  `desktop.json`, `prepare-desktop-downloads.sh` e le regole nginx per `.exe`/`.msi` sono stati rimossi.
+- Questo modifica quanto sopra («immagine web dello stesso commit»): l'app scaricabile è sempre
+  l'ultima costruita da `main`, non quella del commit del server; il ritorno indietro non riporta
+  gli installer precedenti. Resta valido che una build desktop fallita non ferma il rilascio del server.
+
 ## Alternative scartate
 
 - **Electron**: installer e memoria molto più pesanti, nessun vantaggio per una UI web esistente.

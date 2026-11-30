@@ -44,7 +44,7 @@ Lo stato del dominio e il lavoro da fare, diviso in pull request: [roadmap.md](r
   - **Android**: la stessa build e lo stesso progetto Tauri, pacchettizzati come APK firmato
     ([ADR 0011](decisioni/0011-app-android.md)) e distribuito dalla pagina `/app-desktop` del
     server; l'APK sta nello storage S3 dei rilasci e lo serve un URL firmato dall'API
-    ([ADR 0024](decisioni/0024-apk-su-storage-s3.md)), gli installer Windows nell'immagine web. Desktop e Android condividono il modo di riconoscersi
+    ([ADR 0024](decisioni/0024-apk-su-storage-s3.md)), anche gli installer Windows. Desktop e Android condividono il modo di riconoscersi
     (`isPackagedDesktopApp()`), la scelta del server al primo avvio e il client OIDC
     `gestionale-desktop`. iOS non è previsto.
 - Il frontend nasconde la UI non inclusa nel piano (`*appHasFeature`, `featureGuard`) o non
@@ -60,9 +60,10 @@ Lo stato del dominio e il lavoro da fare, diviso in pull request: [roadmap.md](r
 Dettagli: [ADR 0004](decisioni/0004-app-desktop.md) e `apps/desktop/README.md`.
 
 - Tauri 2 incapsula la build web; l'app riconosce a runtime di girare nell'app installata.
-- **Distribuzione**: gli installer (setup `.exe` e MSI) sono costruiti da *Release immagini* e inclusi
-  nell'immagine web dello stesso commit; ogni server li offre alla pagina pubblica `/app-desktop`,
-  che mostra anche l'indirizzo del server da inserire al primo avvio.
+- **Distribuzione**: gli installer (setup `.exe` e MSI) sono costruiti da *Pubblica desktop* e caricati
+  nello storage S3 dei rilasci ([ADR 0024](decisioni/0024-apk-su-storage-s3.md)); il server li offre alla
+  pagina pubblica `/app-desktop` con URL firmati (`GET /api/releases/windows`), insieme all'indirizzo
+  del server da inserire al primo avvio.
 - **Un installer per tutti i clienti**: al primo avvio l'utente indica l'indirizzo del server,
   l'app scarica `config.json` da lì e conserva l'ultima copia per l'avvio offline.
 - Login con il client Keycloak `gestionale-desktop`; l'API accetta le origini di Tauri via CORS.
@@ -225,7 +226,7 @@ Dettagli: [ADR 0002](decisioni/0002-deploy-target.md), [guida VPS](deploy-vps.md
 - Produzione su un server Linux con Docker Compose, raggiunto via SSH: un VPS (es. Aruba, x86) o
   una macchina Oracle Cloud Always Free (Ampere A1, arm64). Stessi file e stesso workflow:
   Caddy (HTTPS automatico) → web, `/api` → API, `/sso` → Keycloak; PostgreSQL per app e Keycloak.
-- A ogni push su `main`, *Release immagini* costruisce gli installer desktop e le immagini di API e
+- A ogni push su `main`, *Release immagini* costruisce le immagini di API e
   web per amd64 e arm64 (`sha-<commit>`), poi richiama *Deploy* per lo stesso commit, che attende
   l'**approvazione** nell'environment `production`, controlla la macchina, installa via SSH e
   verifica la salute ([ADR 0009](decisioni/0009-rilascio-continuo-con-approvazione.md)).

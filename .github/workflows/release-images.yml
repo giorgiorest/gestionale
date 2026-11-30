@@ -4,13 +4,8 @@ name: Release
 # (VPS x86 o Oracle Cloud Ampere A1), con le etichette:
 #   sha-<commit completo>  → usata dal workflow Deploy: ogni commit di main ha una coppia coerente
 #   latest                 → ultima versione di main
-# L'immagine web contiene anche i pacchetti dell'app dello stesso commit (pagina /app-desktop):
-# gli installer Windows. Se la build desktop fallisce le immagini escono comunque, senza installer.
-# L'APK Android non sta nell'immagine: il job "apk-s3" lo carica nel bucket dei rilasci (ADR 0024)
-# e la pagina lo scarica da lì con un URL firmato dall'API; una build Android fallita non ferma nulla.
-# Build desktop/Android con cache per contenuto (ci-desktop.yml, android.yml): se un rilascio non
-# tocca apps/web né apps/desktop riusano l'installer/APK già costruito invece di ricompilarlo,
-# quindi un rilascio solo-backend è rapido quanto l'immagine API, senza una pipeline separata.
+# L'app per Windows e Android non è qui: la pubblicano nello storage S3 dei rilasci "Pubblica
+# desktop" e "Pubblica APK" (ADR 0024), con un rilascio proprio e senza ritardare quello del server.
 #
 # Alla fine:
 #   - job "approvazione": apre l'issue «Rilascio pronto» e aspetta un commento /deploy (o /annulla)
@@ -24,67 +19,13 @@ on:
     # Un commit che tocca solo la documentazione non cambia nulla da costruire o pubblicare.
     paths-ignore: ['docs/**', 'infra/**', '.github/**']
   workflow_dispatch:
-    inputs:
-      apk:
-        description: 'Avvia flusso apk'
-        required: false
-        type: boolean
-      desktop:
-        description: 'Avvia flusso app desktop'
-        required: false
-        type: boolean
-
 
 permissions:
   contents: read
   packages: write
 
 jobs:
-  desktop:
-    if: ${{ vars.BUILD_DESKTOP == 'true' || inputs.desktop }}
-    uses: ./.github/workflows/ci-desktop.yml
-
-  android:
-    if: ${{ vars.BUILD_ANDROID == 'true' || inputs.apk }}
-    uses: ./.github/workflows/android.yml
-    # Chiave di firma dell'APK (ANDROID_KEYSTORE_BASE64 e compagni).
-    secrets: inherit
-
-  # Carica l'APK firmato nel bucket dei rilasci. Solo da main (questo workflow non parte dalle PR) e
-  # nell'environment production, dove stanno S3_* e le chiavi di scrittura S3_RELEASES_*.
-  apk-s3:
-    needs: [android]
-    if: ${{ needs.android.result == 'success' }}
-    runs-on: ubuntu-latest
-    environment: production
-    # Un solo caricamento alla volta: latest.json deve restare quello dell'ultimo rilascio.
-    concurrency:
-      group: apk-s3
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          sparse-checkout: |
-            .github/scripts
-            apps/desktop/src-tauri/tauri.conf.json
-          sparse-checkout-cone-mode: false
-      - uses: actions/download-artifact@v8
-        with:
-          name: gestionale-android-apk
-          path: ${{ runner.temp }}/android
-      - name: Carica l'APK nel bucket dei rilasci
-        env:
-          S3_ENDPOINT: ${{ vars.S3_ENDPOINT }}
-          S3_REGION: ${{ vars.S3_REGION }}
-          S3_RELEASES_BUCKET: ${{ secrets.S3_RELEASES_BUCKET }}
-          S3_RELEASES_ACCESS_KEY: ${{ secrets.S3_RELEASES_ACCESS_KEY }}
-          S3_RELEASES_SECRET_KEY: ${{ secrets.S3_RELEASES_SECRET_KEY }}
-        run: bash .github/scripts/pubblica-apk-s3.sh "$RUNNER_TEMP/android" "$GITHUB_SHA"
-
   image:
-    needs: [desktop]
-    # Le immagini del server non dipendono dall'esito delle build dell'app.
-    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     # Le immagini si pubblicano in ordine; un deploy in attesa di approvazione non blocca i rilasci successivi.
     concurrency:
@@ -101,22 +42,6 @@ jobs:
             file: infra/docker/web.Dockerfile
     steps:
       - uses: actions/checkout@v7
-      - name: Installer dell'app desktop
-        if: matrix.name == 'gestionale-web' && needs.desktop.result == 'success'
-        uses: actions/download-artifact@v8
-        with:
-          name: gestionale-desktop-windows
-          path: ${{ runner.temp }}/desktop
-      - name: Pacchetti dell'app nella web app
-        if: matrix.name == 'gestionale-web'
-        env:
-          DESKTOP_RESULT: ${{ needs.desktop.result }}
-        run: |
-          if [ "$DESKTOP_RESULT" != "success" ]; then
-            echo "::warning::Build desktop non riuscita: l'immagine web esce senza installer (pagina /app-desktop non disponibile)."
-            exit 0
-          fi
-          sh infra/docker/web/prepare-desktop-downloads.sh "$RUNNER_TEMP/desktop" apps/web/public/downloads "$GITHUB_SHA"
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4

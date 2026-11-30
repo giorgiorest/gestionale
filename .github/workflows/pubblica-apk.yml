@@ -1,0 +1,59 @@
+name: Pubblica APK
+
+# Su main, quando cambia ciò che l'app Android incapsula, costruisce l'APK firmato (android.yml) e lo
+# carica nello storage S3 dei rilasci (ADR 0024). La pagina /app-desktop lo scarica con un URL
+# firmato da GET /api/releases/android. È indipendente dal rilascio del server (Release): una build
+# Android lenta o fallita non ritarda né ferma le immagini e il deploy.
+#
+# Si avvia a mano da Actions («Run workflow») o, su main, con la variabile di repository
+# BUILD_ANDROID = true. Il caricamento sta nell'environment "production", dove ci sono S3_ENDPOINT,
+# S3_REGION e i secret S3_RELEASES_BUCKET, S3_RELEASES_ACCESS_KEY e S3_RELEASES_SECRET_KEY: la chiave
+# di scrittura vale solo per il bucket dei rilasci, mai per gli allegati dei clienti.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'apps/desktop/**'
+      - '.github/workflows/android.yml'
+      - '.github/workflows/pubblica-apk.yml'
+      - '.github/scripts/pubblica-rilascio-s3.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.BUILD_ANDROID == 'true' }}
+    uses: ./.github/workflows/android.yml
+    # Chiave di firma dell'APK (ANDROID_KEYSTORE_BASE64 e compagni).
+    secrets: inherit
+
+  pubblica:
+    needs: [android]
+    runs-on: ubuntu-latest
+    environment: production
+    # Un solo caricamento alla volta: latest.json deve restare quello dell'ultimo APK costruito.
+    concurrency:
+      group: pubblica-apk
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github/scripts
+            apps/desktop/src-tauri/tauri.conf.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: gestionale-android-apk
+          path: ${{ runner.temp }}/android
+      - name: Carica l'APK nel bucket dei rilasci
+        env:
+          S3_ENDPOINT: ${{ vars.S3_ENDPOINT }}
+          S3_REGION: ${{ vars.S3_REGION }}
+          S3_RELEASES_BUCKET: ${{ secrets.S3_RELEASES_BUCKET }}
+          S3_RELEASES_ACCESS_KEY: ${{ secrets.S3_RELEASES_ACCESS_KEY }}
+          S3_RELEASES_SECRET_KEY: ${{ secrets.S3_RELEASES_SECRET_KEY }}
+        run: bash .github/scripts/pubblica-rilascio-s3.sh android "$RUNNER_TEMP/android" "$GITHUB_SHA"

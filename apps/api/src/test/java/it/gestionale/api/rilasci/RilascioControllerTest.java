@@ -45,17 +45,18 @@ class RilascioControllerTest {
     @Test
     void restituisceUrlFirmatoEMetadatiSenzaToken() throws Exception {
         when(archivio.manifestAndroid()).thenReturn(Optional.of(
-                new RilascioAndroidDto.Manifest("0.1.0", "abc", DATA, "civilbeefy-abc.apk", 7_340_032, "cc".repeat(32))));
-        when(archivio.urlApk("civilbeefy-abc.apk")).thenReturn(
-                new ArchivioRilasci.UrlFirmato("https://s3.example/releases/android/civilbeefy-abc.apk?X-Amz-Signature=x", DATA));
+                new RilascioAndroidDto.Manifest("0.1.0", "abc", DATA, "abc/civilbeefy.apk", 7_340_032, "cc".repeat(32))));
+        when(archivio.url("android", "abc/civilbeefy.apk")).thenReturn(
+                new ArchivioRilasci.UrlFirmato("https://s3.example/releases/android/abc/civilbeefy.apk?X-Amz-Signature=x", DATA));
 
         mvc.perform(get("/api/releases/android"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value("0.1.0"))
+                .andExpect(jsonPath("$.file").value("civilbeefy.apk"))
                 .andExpect(jsonPath("$.size").value(7_340_032))
                 .andExpect(jsonPath("$.sha256").value("cc".repeat(32)))
                 .andExpect(jsonPath("$.url").value(
-                        "https://s3.example/releases/android/civilbeefy-abc.apk?X-Amz-Signature=x"));
+                        "https://s3.example/releases/android/abc/civilbeefy.apk?X-Amz-Signature=x"));
     }
 
     @Test
@@ -71,5 +72,46 @@ class RilascioControllerTest {
                 new RilascioAndroidDto.Manifest("0.1.0", "abc", DATA, "../allegati/segreto.pdf", 1, "dd".repeat(32))));
 
         mvc.perform(get("/api/releases/android")).andExpect(status().isNotFound());
+    }
+
+    private static RilascioWindowsDto.Manifest manifestWindows(String setup, String msi) {
+        return new RilascioWindowsDto.Manifest("0.1.0", "abc", DATA,
+                new RilascioWindowsDto.Manifest.Voce(setup, 5_242_880, "aa".repeat(32)),
+                new RilascioWindowsDto.Manifest.Voce(msi, 6_291_456, "bb".repeat(32)));
+    }
+
+    @Test
+    void windowsRestituisceSetupEMsiConUrlFirmatiSenzaToken() throws Exception {
+        when(archivio.manifestWindows()).thenReturn(Optional.of(
+                manifestWindows("abc/civilbeefy-setup.exe", "abc/civilbeefy.msi")));
+        when(archivio.url("windows", "abc/civilbeefy-setup.exe")).thenReturn(
+                new ArchivioRilasci.UrlFirmato("https://s3.example/releases/windows/abc/civilbeefy-setup.exe?firma=x", DATA));
+        when(archivio.url("windows", "abc/civilbeefy.msi")).thenReturn(
+                new ArchivioRilasci.UrlFirmato("https://s3.example/releases/windows/abc/civilbeefy.msi?firma=x", DATA));
+
+        mvc.perform(get("/api/releases/windows"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value("0.1.0"))
+                .andExpect(jsonPath("$.setup.file").value("civilbeefy-setup.exe"))
+                .andExpect(jsonPath("$.setup.size").value(5_242_880))
+                .andExpect(jsonPath("$.setup.url").value(
+                        "https://s3.example/releases/windows/abc/civilbeefy-setup.exe?firma=x"))
+                .andExpect(jsonPath("$.msi.file").value("civilbeefy.msi"))
+                .andExpect(jsonPath("$.msi.sha256").value("bb".repeat(32)));
+    }
+
+    @Test
+    void windowsSenzaRilascioPubblicatoRispondeNotFound() throws Exception {
+        when(archivio.manifestWindows()).thenReturn(Optional.empty());
+
+        mvc.perform(get("/api/releases/windows")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void windowsIgnoraUnManifestConNomiFileNonValidi() throws Exception {
+        when(archivio.manifestWindows()).thenReturn(Optional.of(
+                manifestWindows("abc/civilbeefy-setup.exe", "../allegati/segreto.msi")));
+
+        mvc.perform(get("/api/releases/windows")).andExpect(status().isNotFound());
     }
 }

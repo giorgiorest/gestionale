@@ -21,9 +21,6 @@ key.properties
 keystore.properties
 local.properties
 
-# Installer desktop copiati nella web app dalla pipeline di rilascio
-apps/web/public/downloads/
-
 # Log
 *.log
 
