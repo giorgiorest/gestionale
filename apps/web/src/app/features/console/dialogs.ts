@@ -11,8 +11,15 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { uuidv7 } from '../../shared/uuid';
-import { Catalog, ConsoleApiService, ConsoleTenant, NuovoUtenteInput } from './console-api.service';
-import { FEATURE_LABELS, endOfDayIso, roleLabel, slugify } from './console-labels';
+import { PERMISSION_LABELS } from '../../core/profilo/profilo.service';
+import {
+  Catalog,
+  ConsoleApiService,
+  ConsoleTenant,
+  NuovoUtenteInput,
+  RuoloAzienda,
+} from './console-api.service';
+import { FEATURE_LABELS, endOfDayIso, normalizeRoles, roleLabel, slugify } from './console-labels';
 
 /** Password provvisoria: mostrata una sola volta, da consegnare all'utente. */
 @Component({
@@ -285,8 +292,14 @@ export class NuovoTenantDialog {
           <mat-hint>Es. mario.rossi: senza spazi</mat-hint>
         </mat-form-field>
         <mat-form-field>
-          <mat-label>Ruolo</mat-label>
-          <mat-select name="role" [(ngModel)]="user.role" required>
+          <mat-label>Ruoli</mat-label>
+          <mat-select
+            name="roles"
+            multiple
+            [ngModel]="user.roles"
+            (ngModelChange)="setRoles($event)"
+            required
+          >
             @for (role of data.roles; track role) {
               <mat-option [value]="role">{{ roleLabel(role) }}</mat-option>
             }
@@ -338,11 +351,16 @@ export class NuovoUtenteDialog {
     email: '',
     firstName: '',
     lastName: '',
-    role: 'operator',
+    roles: ['operator'],
   };
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
   readonly roleLabel = roleLabel;
+
+  /** Un ruolo d'account e uno di cantiere al massimo: scegliendone uno, l'altro dello stesso gruppo si toglie. */
+  setRoles(selected: string[]): void {
+    this.user.roles = normalizeRoles(selected, this.user.roles);
+  }
 
   async save(): Promise<void> {
     this.saving.set(true);
@@ -350,6 +368,119 @@ export class NuovoUtenteDialog {
     try {
       const created = await this.api.createUser(this.data.tenantId, { ...this.user });
       this.ref.close({ username: created.user.username, password: created.temporaryPassword });
+    } catch (e) {
+      this.error.set((e as Error).message);
+      this.saving.set(false);
+    }
+  }
+}
+
+/** Crea o modifica un ruolo personalizzato dell'azienda: nome breve e permessi concessi. */
+@Component({
+  selector: 'app-console-ruolo',
+  imports: [
+    FormsModule,
+    MatButtonModule,
+    MatCheckboxModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatInputModule,
+  ],
+  template: `
+    <h2 mat-dialog-title>{{ data.role ? 'Modifica ruolo' : 'Nuovo ruolo' }}</h2>
+    <mat-dialog-content>
+      <p class="muted">
+        Ruolo di <strong>{{ data.tenantName }}</strong
+        >. Si aggiunge al ruolo base dell'utente; chi lo ha riceve i permessi scelti. Modificare i
+        permessi di un ruolo già assegnato disconnette i suoi utenti.
+      </p>
+      <form class="form" #f="ngForm">
+        <mat-form-field>
+          <mat-label>Nome</mat-label>
+          <input
+            matInput
+            name="name"
+            [(ngModel)]="name"
+            [disabled]="!!data.role"
+            required
+            pattern="[a-z0-9-]{2,40}"
+            data-testid="role-name"
+          />
+          <mat-hint>2-40 caratteri: minuscole, cifre e trattini (es. contabile)</mat-hint>
+        </mat-form-field>
+        <div class="permissions" role="group" aria-label="Permessi">
+          @for (permission of data.permissions; track permission) {
+            <mat-checkbox
+              [checked]="selected.has(permission)"
+              (change)="toggle(permission, $event.checked)"
+              >{{ permissionLabel(permission) }}</mat-checkbox
+            >
+          }
+        </div>
+        @if (error()) {
+          <div class="banner error" role="alert">{{ error() }}</div>
+        }
+      </form>
+    </mat-dialog-content>
+    <mat-dialog-actions align="end">
+      <button mat-button mat-dialog-close>Annulla</button>
+      <button
+        mat-flat-button
+        (click)="save()"
+        [disabled]="saving() || !f.valid || selected.size === 0"
+        data-testid="save-role"
+      >
+        Salva
+      </button>
+    </mat-dialog-actions>
+  `,
+  styles: `
+    .form {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .permissions {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      max-height: 320px;
+      overflow: auto;
+    }
+    .muted {
+      color: var(--mat-sys-on-surface-variant);
+    }
+  `,
+})
+export class RuoloDialog {
+  readonly data = inject<{
+    tenantId: string;
+    tenantName: string;
+    permissions: string[];
+    role: RuoloAzienda | null;
+  }>(MAT_DIALOG_DATA);
+  private readonly api = inject(ConsoleApiService);
+  private readonly ref = inject(MatDialogRef<RuoloDialog, RuoloAzienda>);
+  name = this.data.role?.name ?? '';
+  readonly selected = new Set<string>(this.data.role?.permissions ?? []);
+  readonly saving = signal(false);
+  readonly error = signal<string | null>(null);
+  readonly permissionLabel = (code: string): string => PERMISSION_LABELS[code] ?? code;
+
+  toggle(permission: string, on: boolean): void {
+    if (on) {
+      this.selected.add(permission);
+    } else {
+      this.selected.delete(permission);
+    }
+  }
+
+  async save(): Promise<void> {
+    this.saving.set(true);
+    this.error.set(null);
+    try {
+      // L'ordine è quello del catalogo, non quello dei clic.
+      const permissions = this.data.permissions.filter((p) => this.selected.has(p));
+      this.ref.close(await this.api.saveRole(this.data.tenantId, this.name.trim(), permissions));
     } catch (e) {
       this.error.set((e as Error).message);
       this.saving.set(false);

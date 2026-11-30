@@ -38,7 +38,7 @@ export interface ConsoleUser {
   firstName: string | null;
   lastName: string | null;
   enabled: boolean;
-  role: string | null;
+  roles: string[];
   createdAt: string | null;
 }
 
@@ -47,7 +47,7 @@ export interface NuovoUtenteInput {
   email: string;
   firstName: string;
   lastName: string;
-  role: string;
+  roles: string[];
 }
 
 export interface VoceAudit {
@@ -60,7 +60,16 @@ export interface VoceAudit {
 
 export interface Catalog {
   features: string[];
+  /** Ruoli base (account e cantiere). */
   roles: string[];
+  /** Codici dei permessi tra cui comporre un ruolo personalizzato. */
+  permissions: string[];
+}
+
+/** Ruolo personalizzato di un'azienda: `name` è il nome breve, senza la sigla dell'azienda. */
+export interface RuoloAzienda {
+  name: string;
+  permissions: string[];
 }
 
 /**
@@ -129,10 +138,35 @@ export class ConsoleApiService {
     );
   }
 
+  roles(tenantId: string): Promise<RuoloAzienda[]> {
+    return this.call(
+      this.http.get<RuoloAzienda[]>(`${this.base}/tenants/${tenantId}/roles`, this.options()),
+    );
+  }
+
+  saveRole(tenantId: string, name: string, permissions: string[]): Promise<RuoloAzienda> {
+    return this.call(
+      this.http.put<RuoloAzienda>(
+        `${this.base}/tenants/${tenantId}/roles/${encodeURIComponent(name)}`,
+        { permissions },
+        this.options(),
+      ),
+    );
+  }
+
+  deleteRole(tenantId: string, name: string): Promise<void> {
+    return this.call(
+      this.http.delete<void>(
+        `${this.base}/tenants/${tenantId}/roles/${encodeURIComponent(name)}`,
+        this.options(),
+      ),
+    );
+  }
+
   updateUser(
     tenantId: string,
     userId: string,
-    input: { enabled?: boolean; role?: string },
+    input: { enabled?: boolean; roles?: string[] },
   ): Promise<ConsoleUser> {
     return this.call(
       this.http.put<ConsoleUser>(

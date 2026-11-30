@@ -125,7 +125,7 @@ jobs:
           ssh server "mkdir -p '$APP_DIR/keycloak/realm' '$APP_DIR/keycloak/themes' '$APP_DIR/keycloak/setup'"
           # Impronta di realm e tema prima della copia: se cambiano, Keycloak va riavviato
           # (importa i realm nuovi e rilegge il tema solo all'avvio).
-          fingerprint="cd '$APP_DIR/keycloak' && find realm themes -type f -print0 2> /dev/null | sort -z | xargs -0 -r sha256sum | sha256sum"
+          fingerprint="cd '$APP_DIR/keycloak' && find realm themes setup -type f -print0 2> /dev/null | sort -z | xargs -0 -r sha256sum | sha256sum"
           before=$(ssh server "$fingerprint")
           scp infra/deploy/oracle/compose.yml infra/deploy/oracle/Caddyfile server:"$APP_DIR/"
           # Solo i realm di prodotto (mai gli utenti demo di infra/keycloak/dev); via i file non più usati.

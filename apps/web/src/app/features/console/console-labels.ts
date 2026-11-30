@@ -21,10 +21,61 @@ export const ACTION_LABELS: Record<string, string> = {
   'user.disable': 'Utente disattivato',
   'user.role': 'Ruolo cambiato',
   'user.password-reset': 'Nuova password provvisoria',
+  'role.save': 'Ruolo salvato',
+  'role.delete': 'Ruolo eliminato',
 };
 
+/**
+ * Etichetta di un ruolo: quella dei ruoli base; per un ruolo personalizzato `<sigla>.<nome>` il solo
+ * nome breve (la sigla è quella dell'azienda che si sta guardando).
+ */
 export function roleLabel(role: string | null): string {
-  return role ? (ROLE_LABELS[role] ?? role) : '—';
+  if (!role) {
+    return '—';
+  }
+  if (ROLE_LABELS[role]) {
+    return ROLE_LABELS[role];
+  }
+  const dot = role.indexOf('.');
+  return dot >= 0 ? role.slice(dot + 1) : role;
+}
+
+/** Ruoli d'account: un utente ne ha al più uno, più al più uno di cantiere (voce 5.12). */
+export const ACCOUNT_ROLES: readonly string[] = ['admin', 'operator', 'viewer'];
+export const SITE_ROLES: readonly string[] = [
+  'capocantiere',
+  'caposquadra',
+  'operaio',
+  'amministrativo',
+];
+
+export function rolesLabel(roles: readonly string[] | null | undefined): string {
+  return roles && roles.length ? roles.map(roleLabel).join(' + ') : '—';
+}
+
+function roleGroup(role: string): 'account' | 'site' | 'custom' {
+  return ACCOUNT_ROLES.includes(role) ? 'account' : SITE_ROLES.includes(role) ? 'site' : 'custom';
+}
+
+/**
+ * Dopo aver scelto un ruolo toglie dagli altri quello dello stesso gruppo (account o cantiere).
+ * I ruoli personalizzati non sono esclusivi: se ne possono avere quanti si vuole.
+ */
+export function normalizeRoles(selected: readonly string[], previous: readonly string[]): string[] {
+  const added = selected.filter((r) => !previous.includes(r));
+  const result = [...selected.filter((r) => previous.includes(r)), ...added];
+  for (const role of added) {
+    const group = roleGroup(role);
+    if (group === 'custom') {
+      continue;
+    }
+    for (let i = result.length - 1; i >= 0; i--) {
+      if (result[i] !== role && roleGroup(result[i]) === group) {
+        result.splice(i, 1);
+      }
+    }
+  }
+  return result;
 }
 
 /** Sigla da un nome: minuscole, cifre e trattini (es. "Rossi S.r.l." → "rossi-srl"). */

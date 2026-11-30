@@ -12,6 +12,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -55,16 +56,19 @@ public final class PiattaformaDtos {
                                @NotBlank @Pattern(regexp = "active|suspended") String status) {
     }
 
-    /** {@code role}: un codice valido per {@link it.gestionale.api.accesso.Ruolo}, verificato in {@code PiattaformaService}. */
+    /**
+     * {@code roles}: codici validi per {@link it.gestionale.api.accesso.Ruolo}, al più uno d'account e uno di
+     * cantiere (verificato in {@code PiattaformaService}).
+     */
     public record NuovoUtenteInput(@NotBlank @Pattern(regexp = USERNAME) String username,
                                @NotBlank @Email @Size(max = 255) String email,
                                @NotBlank @Size(max = 100) String firstName,
                                @NotBlank @Size(max = 100) String lastName,
-                               @NotBlank String role) {
+                               @NotEmpty List<@NotBlank String> roles) {
     }
 
-    /** {@code role}, se presente: un codice valido per {@link it.gestionale.api.accesso.Ruolo}, verificato in {@code PiattaformaService}. */
-    public record AggiornamentoUtente(Boolean enabled, String role) {
+    /** {@code roles}, se presente: stesse regole di {@link NuovoUtenteInput}; sostituisce i ruoli dell'utente. */
+    public record AggiornamentoUtente(Boolean enabled, List<@NotBlank String> roles) {
     }
 
     /** Risposta di creazione o reset: la password provvisoria si mostra una sola volta e non viene salvata. */
@@ -77,6 +81,15 @@ public final class PiattaformaDtos {
     public record AuditDto(UUID id, String actorName, String action, Map<String, Object> details, Instant createdAt) {
     }
 
-    public record Catalog(List<String> features, List<String> roles) {
+    /** Funzionalità, ruoli base e permessi (codici: le etichette stanno nel frontend) tra cui scegliere. */
+    public record Catalog(List<String> features, List<String> roles, List<String> permissions) {
+    }
+
+    /** Permessi concessi da un ruolo personalizzato: codici di {@link it.gestionale.api.accesso.Permesso}. */
+    public record RuoloInput(@NotEmpty Set<@NotBlank String> permissions) {
+    }
+
+    /** Ruolo personalizzato di un'azienda: {@code name} è il nome breve, senza la sigla dell'azienda. */
+    public record RuoloDto(String name, List<String> permissions) {
     }
 }

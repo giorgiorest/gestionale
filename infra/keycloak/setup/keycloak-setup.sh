@@ -4,14 +4,17 @@
 # "keycloak-setup" a ogni avvio dei servizi.
 #
 #   - client di servizio "gestionale-platform-admin" nel realm gestionale, con il segreto del .env
-#     (PLATFORM_KEYCLOAK_CLIENT_SECRET) e solo i permessi di gestione utenti (ADR 0010);
+#     (PLATFORM_KEYCLOAK_CLIENT_SECRET) e solo i permessi di gestione utenti (ADR 0010) più query-clients
+#     (cerca il client dei ruoli: con i permessi v2 vede solo quello);
+#   - ruoli personalizzati delle aziende (ADR 0025): ruoli-permesso del realm, client "gestionale-ruoli"
+#     e permessi amministrativi fini (v2) con cui il service account gestisce SOLO quel client;
 #   - verifica che il realm "piattaforma" esista (lo importa Keycloak all'avvio, --import-realm).
 #
 # Usa l'amministratore di Keycloak del .env (KEYCLOAK_ADMIN / KEYCLOAK_ADMIN_PASSWORD). Se non è
 # più valido, segnala cosa fare a mano ed esce senza errori: l'applicazione funziona comunque.
 set -uo pipefail
 
-KC=/opt/keycloak/bin/kcadm.sh
+KC="${KCADM:-/opt/keycloak/bin/kcadm.sh}"
 CFG=/tmp/kcadm.config
 SERVER="${KC_SERVER:-http://keycloak:8080/sso}"
 CLIENT=gestionale-platform-admin
@@ -64,7 +67,7 @@ fi
 printf '{"secret": "%s", "serviceAccountsEnabled": true, "publicClient": false}' "$PLATFORM_KEYCLOAK_CLIENT_SECRET" |
   "$KC" update "clients/$id" --config "$CFG" -r gestionale -f - > /dev/null
 
-ROLES=(view-users query-users manage-users)
+ROLES=(view-users query-users manage-users query-clients)
 # Ruoli del service account: solo gestione utenti del realm delle aziende.
 role_args=()
 for role in "${ROLES[@]}"; do role_args+=(--rolename "$role"); done
@@ -88,6 +91,72 @@ if [ -n "$scope_id" ]; then
   "$KC" update "clients/$id/default-client-scopes/$scope_id" --config "$CFG" -r gestionale > /dev/null
 fi
 echo "Client $CLIENT pronto (solo gestione utenti del realm gestionale)."
+
+# --- Ruoli personalizzati delle aziende (ADR 0025) --------------------------------------------------
+# Ruoli compositi nel client dedicato "gestionale-ruoli", non nel realm: i permessi amministrativi
+# fini (v2) non permettono di creare ruoli del realm né di limitarsi a un prefisso, ma permettono di
+# gestire UN client. Il service account non può quindi toccare gli altri client né il realm.
+RUOLI_CLIENT=gestionale-ruoli
+REALM_JSON="${REALM_JSON:-/realm/gestionale-realm.json}"
+
+# 1) Un ruolo del realm per ogni permesso (stesso codice dell'enum Permesso), anche nelle
+#    installazioni esistenti: i codici sono i nomi del realm col formato <area>:<azione>.
+if [ -r "$REALM_JSON" ]; then
+  for perm in $(grep -o '"name": *"[a-z-]*:[a-z]*"' "$REALM_JSON" | sed 's/.*: *"\(.*\)"/\1/' | sort -u); do
+    if ! "$KC" get "roles/$perm" --config "$CFG" -r gestionale --fields name > /dev/null 2>&1; then
+      printf '{"name": "%s", "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025)"}' "$perm" |
+        "$KC" create roles --config "$CFG" -r gestionale -f - > /dev/null
+    fi
+  done
+else
+  echo "ATTENZIONE: $REALM_JSON non leggibile: i ruoli-permesso non sono stati verificati." >&2
+fi
+
+# 2) Permessi amministrativi fini (v2) e client dei ruoli.
+printf '{"adminPermissionsEnabled": true}' | "$KC" update realms/gestionale --config "$CFG" -f - > /dev/null
+ruoli_id=$("$KC" get clients --config "$CFG" -r gestionale -q clientId="$RUOLI_CLIENT" --fields id --format csv --noquotes | head -n 1)
+if [ -z "$ruoli_id" ]; then
+  echo "Creo il client $RUOLI_CLIENT."
+  "$KC" create clients --config "$CFG" -r gestionale -f - > /dev/null <<JSON
+{
+  "clientId": "$RUOLI_CLIENT",
+  "name": "Civil Beefy · contenitore dei ruoli personalizzati",
+  "enabled": true,
+  "bearerOnly": true,
+  "publicClient": false,
+  "standardFlowEnabled": false,
+  "implicitFlowEnabled": false,
+  "directAccessGrantsEnabled": false,
+  "serviceAccountsEnabled": false,
+  "fullScopeAllowed": false
+}
+JSON
+  ruoli_id=$("$KC" get clients --config "$CFG" -r gestionale -q clientId="$RUOLI_CLIENT" --fields id --format csv --noquotes | head -n 1)
+fi
+perm_client=$("$KC" get clients --config "$CFG" -r gestionale -q clientId=admin-permissions --fields id --format csv --noquotes | head -n 1)
+sa_user=$("$KC" get users --config "$CFG" -r gestionale -q username="service-account-$CLIENT" --fields id --format csv --noquotes | head -n 1)
+if [ -n "$perm_client" ] && [ -n "$sa_user" ] && [ -n "$ruoli_id" ]; then
+  AUTHZ="clients/$perm_client/authz/resource-server"
+  policy=$("$KC" get "$AUTHZ/policy" --config "$CFG" -r gestionale -q name=sa-console --fields id --format csv --noquotes | head -n 1)
+  if [ -z "$policy" ]; then
+    printf '{"name": "sa-console", "type": "user", "logic": "POSITIVE", "users": ["%s"]}' "$sa_user" |
+      "$KC" create "$AUTHZ/policy/user" --config "$CFG" -r gestionale -f - > /dev/null
+    policy=$("$KC" get "$AUTHZ/policy" --config "$CFG" -r gestionale -q name=sa-console --fields id --format csv --noquotes | head -n 1)
+  fi
+  # Un solo client (quello dei ruoli)…
+  if [ -z "$("$KC" get "$AUTHZ/permission" --config "$CFG" -r gestionale -q name=sa-ruoli-client --fields id --format csv --noquotes | head -n 1)" ]; then
+    printf '{"name": "sa-ruoli-client", "type": "scope", "logic": "POSITIVE", "decisionStrategy": "UNANIMOUS", "resourceType": "Clients", "resources": ["%s"], "scopes": ["manage", "view"], "policies": ["%s"]}' "$ruoli_id" "$policy" |
+      "$KC" create "$AUTHZ/permission/scope" --config "$CFG" -r gestionale -f - > /dev/null
+  fi
+  # …e composizione dei ruoli con i ruoli del realm (nessuna creazione o modifica di ruoli del realm).
+  if [ -z "$("$KC" get "$AUTHZ/permission" --config "$CFG" -r gestionale -q name=sa-ruoli-composizione --fields id --format csv --noquotes | head -n 1)" ]; then
+    printf '{"name": "sa-ruoli-composizione", "type": "scope", "logic": "POSITIVE", "decisionStrategy": "UNANIMOUS", "resourceType": "Roles", "scopes": ["map-role", "map-role-composite"], "policies": ["%s"]}' "$policy" |
+      "$KC" create "$AUTHZ/permission/scope" --config "$CFG" -r gestionale -f - > /dev/null
+  fi
+  echo "Ruoli personalizzati pronti (client $RUOLI_CLIENT, permessi v2 del service account)."
+else
+  echo "ATTENZIONE: permessi v2 dei ruoli personalizzati non configurati (client admin-permissions o service account assenti)." >&2
+fi
 
 # Aspetto delle pagine di accesso: tema di prodotto e nome (configurazione di prodotto, come nei
 # realm versionati). Nome, logo e colori del cliente li applica il tema da /config.json.

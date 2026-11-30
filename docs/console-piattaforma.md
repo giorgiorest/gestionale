@@ -61,6 +61,8 @@ sua. L'utente è già collegato all'azienda: niente `tenant_id` da copiare.
 | Riattivarla | *Riattiva* |
 | Chi ha fatto cosa | *Registro delle operazioni* in fondo alla pagina dell'azienda |
 
+| Creare i ruoli personalizzati di un'azienda | Scheda *Ruoli* della pagina dell'azienda (poi assegnali nel selettore *Ruoli* di ogni utente) |
+
 Il limite di utenti della licenza è applicato: oltre il massimo la console rifiuta nuovi utenti.
 
 ## Installazioni esistenti
@@ -77,8 +79,13 @@ Se `keycloak-setup` segnala che l'accesso amministrativo non riesce (utente `adm
 password cambiata), crea il client a mano nel realm **gestionale**: *Clients → Create client* →
 `gestionale-platform-admin`, *Client authentication* attivo, solo *Service accounts roles*;
 *Credentials*: il segreto del `.env`; *Service accounts roles*: `realm-management` →
-`view-users`, `query-users`, `manage-users`; *Client scopes*: aggiungi `kc-admin-api` come
-*Default*; *Dedicated scope → Scope*: disattiva *Full scope allowed* e aggiungi gli stessi tre ruoli.
+`view-users`, `query-users`, `manage-users`, `query-clients`; *Client scopes*: aggiungi `kc-admin-api`
+come *Default*; *Dedicated scope → Scope*: disattiva *Full scope allowed* e aggiungi gli stessi ruoli.
+
+I **ruoli personalizzati** (ADR 0025) richiedono anche la configurazione che fa `keycloak-setup`:
+un ruolo del realm per ogni permesso, il client `gestionale-ruoli` e i permessi amministrativi fini
+del service account su quel solo client. Se `keycloak-setup` non riesce, vedi i passi in
+[infra/keycloak/README.md](../infra/keycloak/README.md#ruoli-personalizzati).
 
 ## In locale
 

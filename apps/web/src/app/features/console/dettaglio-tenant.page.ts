@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { Clipboard } from '@angular/cdk/clipboard';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -25,6 +25,7 @@ import {
   ConsoleApiService,
   ConsoleTenant,
   ConsoleUser,
+  RuoloAzienda,
 } from './console-api.service';
 import {
   ACTION_LABELS,
@@ -32,9 +33,12 @@ import {
   STATUS_LABELS,
   endOfDayIso,
   roleLabel,
+  rolesLabel,
+  normalizeRoles,
 } from './console-labels';
 import { openConfirm } from '../../shared/dialogo-conferma';
-import { NuovoUtenteDialog, PasswordDialog } from './dialogs';
+import { NuovoUtenteDialog, PasswordDialog, RuoloDialog } from './dialogs';
+import { PERMISSION_LABELS } from '../../core/profilo/profilo.service';
 
 /** Dettaglio di un'azienda: dati, licenza, utenti e registro delle operazioni. */
 @Component({
@@ -176,6 +180,57 @@ import { NuovoUtenteDialog, PasswordDialog } from './dialogs';
           </mat-card>
         </div>
 
+        <mat-card appearance="outlined" class="section" data-testid="roles-section">
+          <mat-card-header>
+            <mat-card-title>Ruoli</mat-card-title>
+            <mat-card-subtitle
+              >Ruoli propri dell'azienda: combinazioni di permessi che si aggiungono al ruolo
+              base dell'utente</mat-card-subtitle
+            >
+          </mat-card-header>
+          <mat-card-content>
+            <div class="actions">
+              <button mat-flat-button (click)="editRole(null)" data-testid="new-role">
+                <mat-icon>add</mat-icon>Nuovo ruolo
+              </button>
+            </div>
+            @if (rolesError()) {
+              <div class="banner error" role="alert">{{ rolesError() }}</div>
+            }
+            @if (roles().length === 0) {
+              <p class="muted">Nessun ruolo personalizzato.</p>
+            } @else {
+              <table mat-table [dataSource]="roles()" class="full-width">
+                <ng-container matColumnDef="name">
+                  <th mat-header-cell *matHeaderCellDef>Ruolo</th>
+                  <td mat-cell *matCellDef="let r">
+                    <strong>{{ r.name }}</strong>
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="permissions">
+                  <th mat-header-cell *matHeaderCellDef>Permessi</th>
+                  <td mat-cell *matCellDef="let r">
+                    <span class="muted">{{ permissionsSummary(r) }}</span>
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="actions">
+                  <th mat-header-cell *matHeaderCellDef></th>
+                  <td mat-cell *matCellDef="let r">
+                    <button mat-icon-button (click)="editRole(r)" aria-label="Modifica ruolo">
+                      <mat-icon>edit</mat-icon>
+                    </button>
+                    <button mat-icon-button (click)="deleteRole(r)" aria-label="Elimina ruolo">
+                      <mat-icon>delete</mat-icon>
+                    </button>
+                  </td>
+                </ng-container>
+                <tr mat-header-row *matHeaderRowDef="roleColumns"></tr>
+                <tr mat-row *matRowDef="let row; columns: roleColumns"></tr>
+              </table>
+            }
+          </mat-card-content>
+        </mat-card>
+
         <mat-card appearance="outlined" class="section">
           <mat-card-header>
             <mat-card-title>Utenti</mat-card-title>
@@ -202,15 +257,16 @@ import { NuovoUtenteDialog, PasswordDialog } from './dialogs';
                 </td>
               </ng-container>
               <ng-container matColumnDef="role">
-                <th mat-header-cell *matHeaderCellDef>Ruolo</th>
+                <th mat-header-cell *matHeaderCellDef>Ruoli</th>
                 <td mat-cell *matCellDef="let u">
                   <mat-select
-                    [value]="u.role"
-                    (selectionChange)="setRole(u, $event.value)"
+                    multiple
+                    [value]="u.roles"
+                    (selectionChange)="setRoles(u, $event.value)"
                     class="role"
-                    aria-label="Ruolo"
+                    aria-label="Ruoli"
                   >
-                    @for (role of catalog()?.roles ?? []; track role) {
+                    @for (role of roleOptions(); track role) {
                       <mat-option [value]="role">{{ roleLabel(role) }}</mat-option>
                     }
                   </mat-select>
@@ -343,6 +399,14 @@ export class DettaglioTenantPage {
   readonly catalog = signal<Catalog | null>(null);
   readonly error = signal<string | null>(null);
   readonly usersError = signal<string | null>(null);
+  readonly roles = signal<RuoloAzienda[]>([]);
+  readonly rolesError = signal<string | null>(null);
+  readonly roleColumns = ['name', 'permissions', 'actions'];
+  /** Ruoli assegnabili a un utente: i base e i personalizzati dell'azienda (nome completo `<sigla>.<nome>`). */
+  readonly roleOptions = computed(() => [
+    ...(this.catalog()?.roles ?? []),
+    ...this.roles().map((r) => this.fullRoleName(r.name)),
+  ]);
   readonly userColumns = ['user', 'role', 'enabled', 'actions'];
   readonly roleLabel = roleLabel;
 
@@ -362,7 +426,7 @@ export class DettaglioTenantPage {
       const [tenant, catalog] = await Promise.all([this.api.tenant(this.id()), this.api.catalog()]);
       this.catalog.set(catalog);
       this.apply(tenant);
-      await Promise.all([this.loadUsers(), this.loadAudit()]);
+      await Promise.all([this.loadRoles(), this.loadUsers(), this.loadAudit()]);
     } catch (e) {
       this.error.set((e as Error).message);
     }
@@ -419,7 +483,7 @@ export class DettaglioTenantPage {
   async newUser(): Promise<void> {
     const t = this.tenant()!;
     const ref = this.dialog.open(NuovoUtenteDialog, {
-      data: { tenantId: t.id, tenantName: t.name, roles: this.catalog()?.roles ?? [] },
+      data: { tenantId: t.id, tenantName: t.name, roles: this.roleOptions() },
     });
     const created = await firstValueFrom(ref.afterClosed());
     if (created) {
@@ -428,10 +492,68 @@ export class DettaglioTenantPage {
     }
   }
 
-  async setRole(user: ConsoleUser, role: string): Promise<void> {
+  async loadRoles(): Promise<void> {
+    try {
+      this.roles.set(await this.api.roles(this.id()));
+      this.rolesError.set(null);
+    } catch (e) {
+      this.rolesError.set((e as Error).message);
+    }
+  }
+
+  fullRoleName(name: string): string {
+    return `${this.tenant()!.slug}.${name}`;
+  }
+
+  permissionsSummary(role: RuoloAzienda): string {
+    return role.permissions.map((p) => PERMISSION_LABELS[p] ?? p).join(' · ');
+  }
+
+  async editRole(role: RuoloAzienda | null): Promise<void> {
+    const t = this.tenant()!;
+    const ref = this.dialog.open(RuoloDialog, {
+      data: { tenantId: t.id, tenantName: t.name, permissions: this.catalog()?.permissions ?? [], role },
+    });
+    if (await firstValueFrom(ref.afterClosed())) {
+      this.snack.open(role ? 'Ruolo salvato: gli utenti che lo hanno rientrano' : 'Ruolo creato', undefined, {
+        duration: 2500,
+      });
+      await Promise.all([this.loadRoles(), this.loadUsers(), this.loadAudit()]);
+    }
+  }
+
+  async deleteRole(role: RuoloAzienda): Promise<void> {
+    const ok = await openConfirm(this.dialog, {
+      title: 'Eliminare il ruolo?',
+      message: `Il ruolo «${role.name}» sparisce. Se è ancora assegnato a un utente non si può eliminare: toglilo prima dall'utente.`,
+      confirm: 'Elimina',
+    });
+    if (!ok) {
+      return;
+    }
+    try {
+      await this.api.deleteRole(this.id(), role.name);
+      this.rolesError.set(null);
+      await Promise.all([this.loadRoles(), this.loadAudit()]);
+    } catch (e) {
+      this.rolesError.set((e as Error).message);
+    }
+  }
+
+  async setRoles(user: ConsoleUser, selected: string[]): Promise<void> {
+    // Il selettore restituisce solo i ruoli che ha come opzioni: quelli dell'utente che non sono tra le
+    // opzioni (elenco dei ruoli non caricato) si conservano, altrimenti si perderebbero in silenzio.
+    const options = this.roleOptions();
+    const unlisted = user.roles.filter((r) => !options.includes(r) && !selected.includes(r));
+    const roles = normalizeRoles([...selected, ...unlisted], user.roles);
+    if (!roles.length) {
+      this.usersError.set('Serve almeno un ruolo');
+      await this.loadUsers();
+      return;
+    }
     await this.run(
-      () => this.api.updateUser(this.id(), user.id, { role }),
-      `Ruolo di ${user.username}: ${roleLabel(role)}`,
+      () => this.api.updateUser(this.id(), user.id, { roles }),
+      `Ruoli di ${user.username}: ${rolesLabel(roles)}`,
     );
     await Promise.all([this.loadUsers(), this.loadAudit()]);
   }
@@ -494,12 +616,16 @@ export class DettaglioTenantPage {
     const d = entry.details as Record<string, unknown>;
     switch (entry.action) {
       case 'user.create':
-        return `${d['username']} (${roleLabel(d['role'] as string)})`;
+        return `${d['username']} (${auditRoles(d)})`;
       case 'user.role':
-        return `${d['username']}: ${roleLabel(d['role'] as string)}`;
+        return `${d['username']}: ${auditRoles(d)}`;
       case 'user.enable':
       case 'user.disable':
         return String(d['username'] ?? '');
+      case 'role.save':
+        return `${d['name']}`;
+      case 'role.delete':
+        return `${d['name']}`;
       case 'license.update':
         return `${d['plan']} · ${d['maxUsers']} utenti`;
       default:
@@ -544,4 +670,10 @@ export class DettaglioTenantPage {
       this.snack.open((e as Error).message, 'OK');
     }
   }
+}
+
+/** Ruoli di una voce di registro: `roles` (lista) o, nelle voci precedenti alla 5.12, `role`. */
+function auditRoles(details: Record<string, unknown>): string {
+  const roles = details['roles'];
+  return Array.isArray(roles) ? rolesLabel(roles as string[]) : roleLabel(details['role'] as string);
 }

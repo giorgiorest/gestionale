@@ -34,9 +34,7 @@ public class ProfiloController {
     @Transactional
     public UtenteCorrente me(@AuthenticationPrincipal Jwt jwt) {
         List<Ruolo> roles = rolesConverter.roles(jwt).stream().sorted().toList();
-        List<String> permissions = roles.stream()
-                .flatMap(r -> r.permissions().stream())
-                .distinct()
+        List<String> permissions = rolesConverter.permissions(jwt).stream()
                 .sorted(Comparator.naturalOrder())
                 .map(Permesso::code)
                 .toList();

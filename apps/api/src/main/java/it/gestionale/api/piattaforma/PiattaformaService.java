@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import it.gestionale.api.accesso.Permesso;
 import it.gestionale.api.accesso.Ruolo;
 import it.gestionale.api.licenze.Funzionalita;
 import it.gestionale.api.licenze.Licenza;
@@ -25,10 +26,13 @@ import it.gestionale.api.piattaforma.PiattaformaDtos.LicenzaDto;
 import it.gestionale.api.piattaforma.PiattaformaDtos.LicenzaInput;
 import it.gestionale.api.piattaforma.PiattaformaDtos.NuovoTenantInput;
 import it.gestionale.api.piattaforma.PiattaformaDtos.NuovoUtenteInput;
+import it.gestionale.api.piattaforma.PiattaformaDtos.RuoloDto;
+import it.gestionale.api.piattaforma.PiattaformaDtos.RuoloInput;
 import it.gestionale.api.piattaforma.PiattaformaDtos.TenantDto;
 import it.gestionale.api.piattaforma.PiattaformaDtos.UtenteConPassword;
 import it.gestionale.api.piattaforma.identita.AmministrazioneIdentita;
 import it.gestionale.api.piattaforma.identita.NuovoUtenteTenant;
+import it.gestionale.api.piattaforma.identita.RuoloAziendale;
 import it.gestionale.api.piattaforma.identita.UtenteTenant;
 import it.gestionale.api.tenant.AccessoTenantService;
 import it.gestionale.api.tenant.ContestoWorker;
@@ -169,46 +173,44 @@ public class PiattaformaService {
     // --- Utenti -----------------------------------------------------------------------------------
 
     public List<UtenteTenant> listUsers(UUID tenantId) {
-        asPlatform(() -> requireTenant(tenantId));
-        return identity.listUsers(tenantId);
+        Tenant tenant = asPlatform(() -> requireTenant(tenantId));
+        return identity.listUsers(tenantId, tenant.getSlug());
     }
 
     public UtenteConPassword createUser(UUID tenantId, NuovoUtenteInput input, AmministratorePiattaforma admin) {
-        requireValidRole(input.role());
-        Licenza license = asPlatform(() -> {
-            requireTenant(tenantId);
-            return currentLicense(tenantId);
-        });
+        Tenant tenant = asPlatform(() -> requireTenant(tenantId));
+        requireValidRoles(input.roles(), tenant.getSlug());
+        Licenza license = asPlatform(() -> currentLicense(tenantId));
         int maxUsers = license == null ? 0 : license.getMaxUsers();
         if (identity.countUsers(tenantId) >= maxUsers) {
             throw new PiattaformaException(HttpStatus.CONFLICT,
                     "Raggiunto il numero massimo di utenti della licenza (" + maxUsers + "): aumentalo o disattiva un utente");
         }
         String password = PasswordTemporanee.generate();
-        UtenteTenant user = identity.createUser(tenantId, new NuovoUtenteTenant(input.username().trim(),
-                input.email().trim(), input.firstName().trim(), input.lastName().trim(), input.role()), password);
+        UtenteTenant user = identity.createUser(tenantId, tenant.getSlug(), new NuovoUtenteTenant(input.username().trim(),
+                input.email().trim(), input.firstName().trim(), input.lastName().trim(), input.roles()), password);
         asPlatform(() -> {
             audit(tenantId, admin, "user.create", Map.of("userId", user.id(), "username", user.username(),
-                    "role", input.role()));
+                    "roles", input.roles()));
             return null;
         });
         return new UtenteConPassword(user, password);
     }
 
     public UtenteTenant updateUser(UUID tenantId, String userId, AggiornamentoUtente update, AmministratorePiattaforma admin) {
-        if (update.role() != null) {
-            requireValidRole(update.role());
+        Tenant tenant = asPlatform(() -> requireTenant(tenantId));
+        if (update.roles() != null) {
+            requireValidRoles(update.roles(), tenant.getSlug());
         }
-        asPlatform(() -> requireTenant(tenantId));
-        UtenteTenant user = identity.updateUser(tenantId, userId, update.enabled(), update.role());
+        UtenteTenant user = identity.updateUser(tenantId, tenant.getSlug(), userId, update.enabled(), update.roles());
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("userId", user.id());
         details.put("username", user.username());
         if (update.enabled() != null) {
             details.put("enabled", update.enabled());
         }
-        if (update.role() != null) {
-            details.put("role", update.role());
+        if (update.roles() != null) {
+            details.put("roles", update.roles());
         }
         String action = update.enabled() == null ? "user.role" : update.enabled() ? "user.enable" : "user.disable";
         asPlatform(() -> {
@@ -227,6 +229,51 @@ public class PiattaformaService {
             return null;
         });
         return password;
+    }
+
+    // --- Ruoli personalizzati (ADR 0025) ---------------------------------------------------------------
+
+    public List<RuoloDto> listRoles(UUID tenantId) {
+        String slug = asPlatform(() -> requireTenant(tenantId)).getSlug();
+        return identity.listRoles(slug).stream().map(r -> toDto(slug, r)).toList();
+    }
+
+    public RuoloDto saveRole(UUID tenantId, String name, RuoloInput input, AmministratorePiattaforma admin) {
+        requireShortName(name);
+        for (String permission : input.permissions()) {
+            if (Permesso.fromCode(permission).isEmpty()) {
+                throw new PiattaformaException(HttpStatus.BAD_REQUEST, "Permesso sconosciuto: " + permission);
+            }
+        }
+        String slug = asPlatform(() -> requireTenant(tenantId)).getSlug();
+        RuoloAziendale role = identity.saveRole(slug, AmministrazioneIdentita.nomeRuolo(slug, name), input.permissions());
+        asPlatform(() -> {
+            audit(tenantId, admin, "role.save", Map.of("name", name, "permissions", role.permissions()));
+            return null;
+        });
+        return toDto(slug, role);
+    }
+
+    public void deleteRole(UUID tenantId, String name, AmministratorePiattaforma admin) {
+        requireShortName(name);
+        String slug = asPlatform(() -> requireTenant(tenantId)).getSlug();
+        if (identity.deleteRole(slug, AmministrazioneIdentita.nomeRuolo(slug, name))) {
+            asPlatform(() -> {
+                audit(tenantId, admin, "role.delete", Map.of("name", name));
+                return null;
+            });
+        }
+    }
+
+    private static RuoloDto toDto(String slug, RuoloAziendale role) {
+        return new RuoloDto(role.name().substring(slug.length() + 1), role.permissions());
+    }
+
+    private static void requireShortName(String name) {
+        if (!AmministrazioneIdentita.NOME_BREVE.matcher(name).matches()) {
+            throw new PiattaformaException(HttpStatus.BAD_REQUEST,
+                    "Nome del ruolo non valido: 2-40 caratteri tra minuscole, cifre e trattini");
+        }
     }
 
     // --- Registro ---------------------------------------------------------------------------------
@@ -291,9 +338,36 @@ public class PiattaformaService {
         }
     }
 
-    private static void requireValidRole(String role) {
-        if (Ruolo.fromCode(role).isEmpty()) {
-            throw new PiattaformaException(HttpStatus.BAD_REQUEST, "Ruolo non valido: " + role);
+    /**
+     * Ruoli base (di {@link Ruolo}): almeno uno, senza doppioni, al più uno d'account e uno di cantiere.
+     * In più, ruoli personalizzati dell'azienda con la sigla {@code slug} ({@code <sigla>.<nome>}): la
+     * loro esistenza la verifica il provider di identità.
+     */
+    private static void requireValidRoles(List<String> roles, String slug) {
+        if (roles == null || roles.isEmpty()) {
+            throw new PiattaformaException(HttpStatus.BAD_REQUEST, "Serve almeno un ruolo");
+        }
+        int account = 0;
+        int site = 0;
+        for (String code : roles) {
+            Ruolo role = Ruolo.fromCode(code).orElse(null);
+            if (role == null) {
+                if (!AmministrazioneIdentita.isRuoloDi(slug, code)) {
+                    throw new PiattaformaException(HttpStatus.BAD_REQUEST, "Ruolo non valido: " + code);
+                }
+            } else if (role.isDiAccount()) {
+                account++;
+            } else {
+                site++;
+            }
+        }
+        if (roles.stream().distinct().count() != roles.size() || account > 1 || site > 1) {
+            throw new PiattaformaException(HttpStatus.BAD_REQUEST,
+                    "Al più un ruolo d'account e un ruolo di cantiere per utente, senza ripetizioni");
+        }
+        if (account + site == 0) {
+            throw new PiattaformaException(HttpStatus.BAD_REQUEST,
+                    "Serve un ruolo d'account o di cantiere: i ruoli personalizzati si aggiungono ad esso");
         }
     }
 

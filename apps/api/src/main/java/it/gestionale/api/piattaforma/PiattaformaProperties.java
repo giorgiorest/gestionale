@@ -28,10 +28,12 @@ public record PiattaformaProperties(@DefaultValue Jwt jwt, @DefaultValue Keycloa
      * @param realm        realm degli utenti delle aziende
      * @param clientId     client riservato con service account (manage-users)
      * @param clientSecret segreto del client: solo da variabile d'ambiente
+     * @param rolesClientId client che contiene i ruoli personalizzati delle aziende (ADR 0025)
      */
     public record Keycloak(String baseUrl,
                            @DefaultValue("gestionale") String realm,
                            @DefaultValue("gestionale-platform-admin") String clientId,
-                           String clientSecret) {
+                           String clientSecret,
+                           @DefaultValue("gestionale-ruoli") String rolesClientId) {
     }
 }

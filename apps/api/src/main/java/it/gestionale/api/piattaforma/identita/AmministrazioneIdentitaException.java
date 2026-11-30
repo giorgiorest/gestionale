@@ -8,6 +8,8 @@ public class AmministrazioneIdentitaException extends RuntimeException {
         NOT_FOUND,
         /** Nome utente o email già in uso. */
         CONFLICT,
+        /** Richiesta non valida: nome di ruolo di un'altra azienda o ruolo inesistente. */
+        INVALID,
         /** Provider non raggiungibile o non configurato. */
         UNAVAILABLE
     }

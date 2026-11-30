@@ -40,4 +40,14 @@ public enum Permesso {
     public String code() {
         return code;
     }
+
+    /** Permesso con il codice indicato (es. {@code customers:read}), se esiste. */
+    public static java.util.Optional<Permesso> fromCode(String code) {
+        for (Permesso permission : values()) {
+            if (permission.code.equals(code)) {
+                return java.util.Optional.of(permission);
+            }
+        }
+        return java.util.Optional.empty();
+    }
 }
