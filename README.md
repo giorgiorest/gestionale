@@ -1,7 +1,7 @@
 # Civil Beefy
 
 **Civil Beefy** è un gestionale multi-piattaforma e multi-tenant: un'unica base di codice per **web** (PWA),
-**desktop** (Tauri, Windows) e **Android** (Tauri, APK), con funzionamento **offline** e
+**desktop** (Tauri, Windows) e **Android** (Tauri, APK) e **iOS** (Tauri, TestFlight), con funzionamento **offline** e
 sincronizzazione verso un backend **Spring Boot** su **PostgreSQL**. Login e profili utente
 con **Keycloak** (OIDC).
 
