@@ -42,6 +42,7 @@ Civil Beefy usa **solo cookie tecnici**: secondo le Linee guida del Garante (pro
 | `oidc.*` (stato del login) | localStorage | web app | dati temporanei della procedura di accesso | rimossi a fine accesso |
 | database `gestionale` | IndexedDB | web app | copia offline di clienti e notifiche, modifiche in attesa; foto e allegati scattati senza connessione (in attesa di invio) e file aperti di recente (cache, max 100 MB) | **cancellato all'uscita** o se accede un altro utente |
 | cache del service worker | Cache Storage | web app | file dell'applicazione, senza dati personali | fino all'aggiornamento |
+| `gestionale.tema` | localStorage | web app e app installate | modalità chiara/scura scelta dall'utente | fino a quando non la cambia |
 | `gestionale.serverUrl`, `gestionale.config` | localStorage | app desktop | server dell'azienda e sua configurazione | fino a «Cambia server» |
 
 Nessun cookie di profilazione, nessuno strumento di statistica, nessun contenuto di terze parti:

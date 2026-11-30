@@ -168,6 +168,11 @@ export class PrivacyPage {
       duration: 'fino al successivo aggiornamento',
     },
     {
+      name: 'Tema chiaro o scuro (localStorage, chiave gestionale.tema)',
+      purpose: 'Ricorda la modalità scelta (chiara, scura o come il dispositivo).',
+      duration: 'fino a quando non la cambi',
+    },
+    {
       name: 'Indirizzo del server (localStorage, solo app desktop)',
       purpose: 'Server della tua azienda scelto al primo avvio.',
       duration: 'fino a «Cambia server»',

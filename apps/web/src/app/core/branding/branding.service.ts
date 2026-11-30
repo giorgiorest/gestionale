@@ -34,15 +34,30 @@ export class BrandingService {
     if (color && HEX_COLOR.test(color)) {
       const style = this.document.documentElement.style;
       const onColor = isDark(color) ? '#ffffff' : '#000000';
-      style.setProperty('--mat-sys-primary', color);
-      style.setProperty('--mat-sys-on-primary', onColor);
-      style.setProperty('--mat-sys-primary-container', `color-mix(in srgb, ${color} 18%, white)`);
-      style.setProperty('--mat-sys-on-primary-container', `color-mix(in srgb, ${color} 70%, black)`);
-      style.setProperty('--mat-sys-inverse-primary', `color-mix(in srgb, ${color} 45%, white)`);
-      style.setProperty('--mat-sys-surface-tint', color);
+      // light-dark(chiaro, scuro): nel tema scuro il colore si schiarisce per restare leggibile sullo sfondo.
+      const ld = (light: string, dark: string) => `light-dark(${light}, ${dark})`;
+      const lighter = `color-mix(in srgb, ${color} 55%, white)`;
+      style.setProperty('--mat-sys-primary', ld(color, lighter));
+      style.setProperty('--mat-sys-on-primary', ld(onColor, '#1d1d1b'));
+      style.setProperty(
+        '--mat-sys-primary-container',
+        ld(`color-mix(in srgb, ${color} 18%, white)`, `color-mix(in srgb, ${color} 40%, black)`),
+      );
+      style.setProperty(
+        '--mat-sys-on-primary-container',
+        ld(`color-mix(in srgb, ${color} 70%, black)`, `color-mix(in srgb, ${color} 25%, white)`),
+      );
+      style.setProperty('--mat-sys-inverse-primary', ld(`color-mix(in srgb, ${color} 45%, white)`, color));
+      style.setProperty('--mat-sys-surface-tint', ld(color, lighter));
       // Voce attiva del menu e chip selezionati (Material 3 usa il secondary container).
-      style.setProperty('--mat-sys-secondary-container', `color-mix(in srgb, ${color} 14%, white)`);
-      style.setProperty('--mat-sys-on-secondary-container', `color-mix(in srgb, ${color} 70%, black)`);
+      style.setProperty(
+        '--mat-sys-secondary-container',
+        ld(`color-mix(in srgb, ${color} 14%, white)`, `color-mix(in srgb, ${color} 35%, black)`),
+      );
+      style.setProperty(
+        '--mat-sys-on-secondary-container',
+        ld(`color-mix(in srgb, ${color} 70%, black)`, `color-mix(in srgb, ${color} 25%, white)`),
+      );
     }
 
     const accent = branding?.accentColor;
@@ -50,8 +65,14 @@ export class BrandingService {
       const style = this.document.documentElement.style;
       style.setProperty('--mat-sys-tertiary', accent);
       style.setProperty('--mat-sys-on-tertiary', isDark(accent) ? '#ffffff' : '#1d1d1b');
-      style.setProperty('--mat-sys-tertiary-container', `color-mix(in srgb, ${accent} 22%, white)`);
-      style.setProperty('--mat-sys-on-tertiary-container', `color-mix(in srgb, ${accent} 35%, black)`);
+      style.setProperty(
+        '--mat-sys-tertiary-container',
+        `light-dark(color-mix(in srgb, ${accent} 22%, white), color-mix(in srgb, ${accent} 35%, black))`,
+      );
+      style.setProperty(
+        '--mat-sys-on-tertiary-container',
+        `light-dark(color-mix(in srgb, ${accent} 35%, black), color-mix(in srgb, ${accent} 30%, white))`,
+      );
     }
   }
 }

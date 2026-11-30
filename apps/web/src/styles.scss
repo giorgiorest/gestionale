@@ -19,14 +19,16 @@ $brand-primary: #0b5c8e;
 $brand-accent: #f2b300;
 $brand-on-accent: #1d1d1b;
 
+// Tema chiaro e scuro: la palette usa light-dark() e segue `color-scheme`, che TemaService
+// imposta sull'elemento radice (chiaro, scuro o come il dispositivo).
 html {
-  color-scheme: light;
+  color-scheme: light dark;
   @include mat.theme(
     (
       color: (
         primary: brand.$primary-palette,
         tertiary: brand.$tertiary-palette,
-        theme-type: light,
+        theme-type: color-scheme,
       ),
       typography: (
         plain-family: ('Inter Variable', 'Segoe UI', Roboto, sans-serif),
@@ -37,8 +39,8 @@ html {
   );
   @include mat.theme-overrides(
     (
-      primary: $brand-primary,
-      surface-tint: $brand-primary,
+      primary: light-dark($brand-primary, #96ccff),
+      surface-tint: light-dark($brand-primary, #96ccff),
       tertiary: $brand-accent,
       on-tertiary: $brand-on-accent,
     )
@@ -55,8 +57,8 @@ html {
 
 html {
   // Colori semantici non previsti da Material 3 (avvisi): tinte ambra fisse, leggibili con ogni marchio.
-  --app-warning-container: #fff1c7;
-  --app-on-warning-container: #4d3800;
+  --app-warning-container: light-dark(#fff1c7, #4d3800);
+  --app-on-warning-container: light-dark(#4d3800, #ffe08a);
 
   // Aree sicure (notch, barra di stato, barra di navigazione). Nell'app Android la finestra
   // occupa tutto lo schermo (edge-to-edge), quindi i contenuti vanno scostati dai bordi.
@@ -204,6 +206,80 @@ a {
 
 table.mat-mdc-table {
   background: transparent;
+}
+
+// ---------------------------------------------------------------- schermi stretti (telefono)
+
+@media (max-width: 700px) {
+  .page {
+    padding: 16px calc(12px + var(--app-safe-right)) calc(16px + var(--app-safe-bottom))
+      calc(12px + var(--app-safe-left));
+  }
+
+  .page-header {
+    margin-bottom: 16px;
+    gap: 8px 12px;
+  }
+
+  // Finestre di dialogo a tutta larghezza.
+  html {
+    --mat-dialog-container-max-width: calc(100vw - 16px);
+    --mat-dialog-container-min-width: 0;
+  }
+
+  .mat-mdc-dialog-container .mdc-dialog__surface {
+    max-width: 100%;
+  }
+
+  // Le tabelle diventano elenchi di schede: una riga = una scheda, ogni cella con la sua
+  // etichetta (attributo data-label, scritto da TabelleResponsiveService dall'intestazione).
+  table.mat-mdc-table,
+  table.mat-mdc-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  table.mat-mdc-table thead {
+    display: none;
+  }
+
+  table.mat-mdc-table tr.mat-mdc-row {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  table.mat-mdc-table td.mat-mdc-cell {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 36px;
+    height: auto;
+    padding: 4px 8px;
+    border: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+
+    &[data-label]::before {
+      content: attr(data-label);
+      flex: none;
+      max-width: 45%;
+      text-align: left;
+      font: var(--mat-sys-label-medium);
+      color: var(--mat-sys-on-surface-variant);
+    }
+
+    &.actions {
+      width: auto;
+      justify-content: flex-end;
+      &::before {
+        content: none;
+      }
+    }
+  }
 }
 
 tr.clickable {

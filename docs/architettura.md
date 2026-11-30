@@ -39,6 +39,13 @@ Lo stato del dominio e il lavoro da fare, diviso in pull request: [roadmap.md](r
   (barra superiore e menu laterale; [ADR 0006](decisioni/0006-interfaccia-angular-material.md)).
 - **Marchio**: tema Material 3 di prodotto; nome, logo e colore principale personalizzabili per
   installazione da `config.json` (`BrandingService`). Font e icone inclusi nell'app.
+  Il logo di prodotto (`LogoComponent`) è disegnato in SVG con le variabili di sistema: marchio
+  esagonale + nome in due parti, con l'ultima parola nel riquadro giallo dell'accento.
+- **Tema chiaro/scuro**: la palette usa `light-dark()` e segue `color-scheme`; `TemaService` lo imposta
+  (chiaro, scuro, come il dispositivo) e ricorda la scelta in `localStorage` (`gestionale.tema`).
+  Selettore nella barra superiore, nella console e nella pagina di accesso.
+- **Telefoni**: sotto i 700px le tabelle `mat-table` diventano elenchi di schede (CSS in `styles.scss`;
+  `TabelleResponsiveService` copia le intestazioni in `data-label`); dialoghi a tutta larghezza.
   - **Web**: PWA con service worker (`@angular/pwa`), installabile e utilizzabile offline.
   - **Desktop**: la stessa build incapsulata da **Tauri 2** (`apps/desktop`), installer Windows.
   - **Android**: la stessa build e lo stesso progetto Tauri, pacchettizzati come APK firmato
