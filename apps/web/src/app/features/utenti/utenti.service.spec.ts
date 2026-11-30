@@ -29,8 +29,8 @@ describe('UtentiService', () => {
     const req = http.expectOne('/api/users');
     expect(req.request.method).toBe('POST');
     expect(Object.keys(req.request.body as object)).not.toContain('tenantId');
-    req.flush({ id: 'u1' });
-    expect((await pending).id).toBe('u1');
+    req.flush({ user: { id: 'u1' }, invitoInviato: true, errore: null });
+    expect((await pending).user.id).toBe('u1');
   });
 
   it('disattiva con PUT e reinvia con POST sull’utente', async () => {

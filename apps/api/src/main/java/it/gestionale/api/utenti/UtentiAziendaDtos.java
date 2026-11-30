@@ -25,6 +25,13 @@ public final class UtentiAziendaDtos {
                               @NotEmpty List<@NotBlank String> roles) {
     }
 
+    /**
+     * Esito dell'invito: l'utente è sempre creato; se la posta non è partita {@code invitoInviato} è falso e
+     * {@code errore} dice perché (l'invito si reinvia da {@code POST /api/users/{id}/invite}).
+     */
+    public record EsitoInvito(it.gestionale.api.identita.UtenteTenant user, boolean invitoInviato, String errore) {
+    }
+
     /** Campi assenti = invariati. {@code roles}, se presente, sostituisce i ruoli dell'utente. */
     public record AggiornamentoInput(Boolean enabled, List<@NotBlank String> roles) {
     }

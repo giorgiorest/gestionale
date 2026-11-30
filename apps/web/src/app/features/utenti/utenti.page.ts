@@ -14,7 +14,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { ProfiloService } from '../../core/profilo/profilo.service';
 import { openConfirm } from '../../shared/dialogo-conferma';
 import { normalizeRoles, roleLabel, rolesLabel } from '../console/console-labels';
-import { RuoliDisponibili, UtenteAzienda, UtentiService } from './utenti.service';
+import { EsitoInvito, RuoliDisponibili, UtenteAzienda, UtentiService } from './utenti.service';
 
 /** Selettore dei ruoli: un ruolo d'account e uno di cantiere al massimo, più quelli dell'azienda. */
 @Component({
@@ -120,7 +120,7 @@ export class SelettoreRuoli {
 export class InvitaUtenteDialog {
   readonly data = inject<{ roles: RuoliDisponibili }>(MAT_DIALOG_DATA);
   private readonly service = inject(UtentiService);
-  private readonly ref = inject(MatDialogRef<InvitaUtenteDialog, UtenteAzienda>);
+  private readonly ref = inject(MatDialogRef<InvitaUtenteDialog, EsitoInvito>);
   readonly user = { username: '', email: '', firstName: '', lastName: '' };
   readonly roles = signal<string[]>(['operator']);
   readonly saving = signal(false);
@@ -301,7 +301,11 @@ export class UtentiPage implements OnInit {
     }
     const created = await firstValueFrom(this.dialog.open(InvitaUtenteDialog, { data: { roles } }).afterClosed());
     if (created) {
-      this.snack.open(`Invito inviato a ${created.email}`, 'Chiudi', { duration: 5000 });
+      // L'utente esiste sempre; se la posta non è partita si dice di reinviare l'invito, non di ricrearlo.
+      const message = created.invitoInviato
+        ? `Invito inviato a ${created.user.email}`
+        : `Utente creato ma invito non inviato (${created.errore}): usa «Reinvia invito»`;
+      this.snack.open(message, 'Chiudi', { duration: created.invitoInviato ? 5000 : 12000 });
       await this.reload();
     }
   }

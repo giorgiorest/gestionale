@@ -4,17 +4,21 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import it.gestionale.api.accesso.Ruolo;
 import it.gestionale.api.identita.AmministrazioneIdentita;
+import it.gestionale.api.identita.AmministrazioneIdentitaException;
 import it.gestionale.api.identita.NuovoUtenteTenant;
 import it.gestionale.api.identita.UtenteTenant;
 import it.gestionale.api.licenze.AbilitazioniService;
 import it.gestionale.api.tenant.ContestoTenant;
 import it.gestionale.api.tenant.TenantRepository;
 import it.gestionale.api.utenti.UtentiAziendaDtos.AggiornamentoInput;
+import it.gestionale.api.utenti.UtentiAziendaDtos.EsitoInvito;
 import it.gestionale.api.utenti.UtentiAziendaDtos.InvitoInput;
 import it.gestionale.api.utenti.UtentiAziendaDtos.RuoliDisponibili;
 import it.gestionale.api.utenti.UtentiAziendaDtos.RuoloBase;
@@ -37,6 +41,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class UtentiAziendaService {
 
     private static final String ADMIN = Ruolo.ADMIN.code();
+    private static final Map<UUID, ReentrantLock> LOCKS = new ConcurrentHashMap<>();
 
     private final AmministrazioneIdentita identity;
     private final AbilitazioniService entitlements;
@@ -68,27 +73,40 @@ public class UtentiAziendaService {
     }
 
     /** Crea l'utente senza password e gli manda il link per sceglierla. */
-    public UtenteTenant invite(InvitoInput input, String actorId, String actorName) {
+    public EsitoInvito invite(InvitoInput input, String actorId, String actorName) {
         UUID tenantId = ContestoTenant.require();
         String slug = slug();
         AmministrazioneIdentita.validaRuoli(input.roles(), slug);
         int maxUsers = entitlements.current().maxUsers();
         if (identity.countUsers(tenantId) >= maxUsers) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Raggiunto il numero massimo di utenti del piano (" + maxUsers + "): disattiva un utente o chiedi un piano più ampio");
+                    "Raggiunto il numero massimo di utenti del piano (" + maxUsers + "): chiedi un piano più ampio");
         }
         UtenteTenant user = identity.createUser(tenantId, slug, new NuovoUtenteTenant(input.username().trim(),
                 input.email().trim(), input.firstName().trim(), input.lastName().trim(), input.roles()), null);
         record(tenantId, actorId, actorName, "user.invite", Map.of("userId", user.id(), "username", user.username(),
                 "roles", input.roles()));
-        // L'utente esiste già: se la posta non parte l'errore dice di reinviare l'invito, non di ricreare l'utente.
-        identity.inviaInvito(tenantId, user.id());
-        return user;
+        // L'utente esiste già: se la posta non parte non è un errore dell'operazione, ma un invito da reinviare.
+        try {
+            identity.inviaInvito(tenantId, user.id());
+            return new EsitoInvito(user, true, null);
+        } catch (AmministrazioneIdentitaException e) {
+            if (e.kind() != AmministrazioneIdentitaException.Kind.UNAVAILABLE) {
+                throw e;
+            }
+            return new EsitoInvito(user, false, e.getMessage());
+        }
     }
 
     /** Reinvia il link per scegliere la password. */
     public void reinvite(String userId, String actorId, String actorName) {
         UUID tenantId = ContestoTenant.require();
+        UtenteTenant user = identity.listUsers(tenantId, slug()).stream()
+                .filter(u -> u.id().equals(userId)).findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Utente non trovato"));
+        if (!user.enabled()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "L'utente è disattivato: riattivalo prima di reinviare l'invito");
+        }
         identity.inviaInvito(tenantId, userId);
         record(tenantId, actorId, actorName, "user.reinvite", Map.of("userId", userId));
     }
@@ -99,6 +117,18 @@ public class UtentiAziendaService {
      */
     public UtenteTenant update(String userId, AggiornamentoInput update, String actorId, String actorName) {
         UUID tenantId = ContestoTenant.require();
+        // Controllo «resta un amministratore» e modifica sono due chiamate al provider: si serializzano per
+        // azienda, così due amministratori non si disattivano a vicenda nello stesso istante (per istanza).
+        ReentrantLock lock = LOCKS.computeIfAbsent(tenantId, k -> new ReentrantLock());
+        lock.lock();
+        try {
+            return applyUpdate(tenantId, userId, update, actorId, actorName);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private UtenteTenant applyUpdate(UUID tenantId, String userId, AggiornamentoInput update, String actorId, String actorName) {
         String slug = slug();
         if (update.roles() != null) {
             AmministrazioneIdentita.validaRuoli(update.roles(), slug);
@@ -129,7 +159,7 @@ public class UtentiAziendaService {
         if (update.enabled() != null && update.enabled() != current.enabled()) {
             details.put("enabled", update.enabled());
         }
-        if (update.roles() != null && !update.roles().equals(current.roles())) {
+        if (update.roles() != null && !java.util.Set.copyOf(update.roles()).equals(java.util.Set.copyOf(current.roles()))) {
             details.put("roles", update.roles());
         }
         if (details.size() > 2) {

@@ -211,8 +211,9 @@ if [ -n "${SMTP_HOST:-}" ]; then
   printf '{"smtpServer": {"host": "%s", "port": "%s", "from": "%s", "fromDisplayName": "%s", "auth": "%s", "starttls": "%s", "ssl": "false"%s}}' \
     "$(json_escape "$SMTP_HOST")" "${SMTP_PORT:-587}" "$(json_escape "$from_addr")" "$(json_escape "$from_name")" \
     "$auth" "${SMTP_STARTTLS:-true}" "$creds" |
-    "$KC" update realms/gestionale --config "$CFG" -f - > /dev/null
-  echo "SMTP del realm gestionale configurato ($SMTP_HOST)."
+    "$KC" update realms/gestionale --config "$CFG" -f - > /dev/null &&
+    echo "SMTP del realm gestionale configurato ($SMTP_HOST)." ||
+    echo "ATTENZIONE: configurazione SMTP del realm non riuscita: gli inviti agli utenti non partiranno." >&2
 else
   echo "SMTP_HOST non impostato: Keycloak non può spedire email (inviti agli utenti, recupero password)." >&2
 fi

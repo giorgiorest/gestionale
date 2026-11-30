@@ -39,7 +39,7 @@ nessuna password passa dall'amministratore e l'API non ne conosce una. Si usa l'
 `NotificaService`: l'invitato non è ancora nella rubrica `app_users`, da cui `NotificaService`
 risolve i destinatari. `keycloak-setup` configura l'SMTP del realm dalle stesse variabili
 `SMTP_*`/`MAIL_FROM` delle notifiche (nessuna variabile nuova). Se la posta non parte l'utente esiste
-già: l'API risponde 502 con un messaggio chiaro e l'invito si reinvia (`/invite`), senza ricreare nulla.
+già: l'API risponde 201 con `invitoInviato: false` e il motivo, e l'invito si reinvia (`/invite`, solo per utenti attivi), senza ricreare nulla.
 
 **Limite di utenti**: vale `maxUsers` del piano corrente del tenant (`AbilitazioniService`); oltre,
 409. Gli utenti disattivati contano (come in console).
@@ -49,7 +49,7 @@ token già emessi restano validi fino alla scadenza (pochi minuti): è la stessa
 È idempotente (ripeterla non ha effetti né duplica il registro). I dati dell'utente restano.
 
 **Protezioni**: un amministratore non può disattivarsi né togliersi il ruolo `admin` (altrimenti
-potrebbe chiudere fuori se stesso) e l'azienda non può restare senza un amministratore attivo (409).
+potrebbe chiudere fuori se stesso) e l'azienda non può restare senza un amministratore attivo (409). Il controllo è serializzato per azienda con un lock in memoria: protegge dalle richieste concorrenti sulla stessa istanza dell'API (con più istanze la finestra resta, e la console di piattaforma è il ripiego).
 
 **Ruoli**: stesse regole della console, ora in un solo punto (`AmministrazioneIdentita.validaRuoli`):
 almeno un ruolo d'account o di cantiere, al più uno per gruppo, più i personalizzati dell'azienda.

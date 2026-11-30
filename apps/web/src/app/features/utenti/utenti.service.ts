@@ -15,6 +15,12 @@ export interface UtenteAzienda {
   createdAt: string | null;
 }
 
+export interface EsitoInvito {
+  user: UtenteAzienda;
+  invitoInviato: boolean;
+  errore: string | null;
+}
+
 export interface InvitoInput {
   username: string;
   email: string;
@@ -46,8 +52,8 @@ export class UtentiService {
     return this.call(this.http.get<RuoliDisponibili>(`${this.apiUrl}/roles`));
   }
 
-  invite(input: InvitoInput): Promise<UtenteAzienda> {
-    return this.call(this.http.post<UtenteAzienda>(this.apiUrl, input));
+  invite(input: InvitoInput): Promise<EsitoInvito> {
+    return this.call(this.http.post<EsitoInvito>(this.apiUrl, input));
   }
 
   update(id: string, input: { enabled?: boolean; roles?: string[] }): Promise<UtenteAzienda> {

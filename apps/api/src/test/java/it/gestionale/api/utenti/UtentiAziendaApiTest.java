@@ -100,9 +100,10 @@ class UtentiAziendaApiTest extends TestIntegrazioneBase {
         mvc.perform(post("/api/users").with(as(acme, adminAcme, "admin")).contentType(MediaType.APPLICATION_JSON)
                         .content(invito("mario", "operator", "caposquadra")))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.username").value("mario"))
-                .andExpect(jsonPath("$.password").doesNotExist())
-                .andExpect(jsonPath("$.temporaryPassword").doesNotExist());
+                .andExpect(jsonPath("$.user.username").value("mario"))
+                .andExpect(jsonPath("$.invitoInviato").value(true))
+                .andExpect(jsonPath("$..password").doesNotExist())
+                .andExpect(jsonPath("$..temporaryPassword").doesNotExist());
         UtenteTenant created = identity.find(acme, "mario");
         assertThat(identity.passwords.get(created.id())).isNull();
         assertThat(identity.invitati).containsExactly(created.id());
@@ -194,11 +195,23 @@ class UtentiAziendaApiTest extends TestIntegrazioneBase {
     }
 
     @Test
+    void anInviteIsNotResentToADisabledUser() throws Exception {
+        UtenteTenant gone = identity.add(acme, "ex", List.of("operator"));
+        mvc.perform(put("/api/users/{id}", gone.id()).with(as(acme, adminAcme, "admin"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}")).andExpect(status().isOk());
+        mvc.perform(post("/api/users/{id}/invite", gone.id()).with(as(acme, adminAcme, "admin")))
+                .andExpect(status().isConflict());
+        assertThat(identity.invitati).isEmpty();
+    }
+
+    @Test
     void ifTheMailFailsTheUserExistsAndTheInviteCanBeResent() throws Exception {
         identity.mailDown = true;
         mvc.perform(post("/api/users").with(as(acme, adminAcme, "admin")).contentType(MediaType.APPLICATION_JSON)
                         .content(invito("mario", "operator")))
-                .andExpect(status().isBadGateway());
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.invitoInviato").value(false))
+                .andExpect(jsonPath("$.errore").value("Invito non inviato"));
         UtenteTenant created = identity.find(acme, "mario");
         identity.mailDown = false;
         mvc.perform(post("/api/users/{id}/invite", created.id()).with(as(acme, adminAcme, "admin")))

@@ -4,6 +4,7 @@ import java.util.List;
 
 import it.gestionale.api.identita.UtenteTenant;
 import it.gestionale.api.utenti.UtentiAziendaDtos.AggiornamentoInput;
+import it.gestionale.api.utenti.UtentiAziendaDtos.EsitoInvito;
 import it.gestionale.api.utenti.UtentiAziendaDtos.InvitoInput;
 import it.gestionale.api.utenti.UtentiAziendaDtos.RuoliDisponibili;
 import jakarta.validation.Valid;
@@ -44,7 +45,7 @@ public class UtentiAziendaController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public UtenteTenant invite(@Valid @RequestBody InvitoInput input, @AuthenticationPrincipal Jwt jwt) {
+    public EsitoInvito invite(@Valid @RequestBody InvitoInput input, @AuthenticationPrincipal Jwt jwt) {
         return service.invite(input, jwt.getSubject(), name(jwt));
     }
 
