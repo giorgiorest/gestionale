@@ -151,6 +151,34 @@ describe('DailyReportsService', () => {
     expect(service.reports().map((r) => r.id)).toEqual([created.id]);
   });
 
+  it("l'aggiornamento accoda la versione del server da cui parte (If-Match)", async () => {
+    const report = {
+      id: 'a',
+      tenantId: TENANT,
+      commessaId: COMMESSA,
+      date: '2026-06-01',
+      weather: 'Sereno',
+      notes: null,
+      status: 'draft',
+      submittedAt: null,
+      closedAt: null,
+      version: 3,
+      updatedAt: '',
+    };
+    reports.push(report);
+
+    await service.update(report, 'Pioggia', null);
+
+    expect(enqueued).toEqual([
+      [
+        'daily-reports',
+        'update',
+        { id: 'a', commessaId: COMMESSA, date: '2026-06-01', weather: 'Pioggia', notes: null },
+        { baseVersion: 3 },
+      ],
+    ]);
+  });
+
   it('aggiorna meteo e note e accoda un update', async () => {
     const created = await service.create(COMMESSA, '2026-06-01', 'Sereno', null);
     enqueued.length = 0;
@@ -162,6 +190,7 @@ describe('DailyReportsService', () => {
         'daily-reports',
         'update',
         { id: created.id, commessaId: COMMESSA, date: '2026-06-01', weather: 'Pioggia', notes: 'Rallentamenti' },
+        {}, // record appena creato sul dispositivo: nessuna versione di partenza, vale l'ultima scrittura
       ],
     ]);
     expect(service.reports()[0].weather).toBe('Pioggia');

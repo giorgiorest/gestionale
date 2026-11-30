@@ -130,9 +130,9 @@ Dettagli: [ADR 0004](decisioni/0004-app-desktop.md) e `apps/desktop/README.md`.
   due minuti a schermo visibile e al ritorno della connessione, insieme a `flush()`. L'indicatore
   «modifiche non inviate» nella barra superiore mostra `SincronizzazioneService.pending()`.
 - **Conflitti**: con 50 utenti che modificano soprattutto la propria parte, i conflitti sono
-  rari. Strategia iniziale: *last-write-wins* per record, con `updated_at` lato server;
-  la colonna `version` c'è già, il controllo con `If-Match` e la risoluzione nell'interfaccia sono
-  la voce 1.5 della roadmap. I casi critici (es. giacenze) andranno gestiti con operazioni di
+  rari. Senza `If-Match` vale *last-write-wins* per record. Con `If-Match: "<version>"` (ADR 0029,
+  attivo sui rapportini) una scrittura da una versione superata riceve `409` con lo stato del server
+  e l'utente sceglie dal pulsante «da risolvere» nella barra superiore. I casi critici (es. giacenze) andranno gestiti con operazioni di
   dominio invece che con sovrascritture di campi.
 
 ## Backend

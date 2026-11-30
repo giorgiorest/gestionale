@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
+import it.gestionale.api.condiviso.VersioneAttesa;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -45,12 +47,17 @@ public class RapportinoController {
         return service.get(id).orElseThrow(RapportinoNonTrovatoException::new);
     }
 
-    /** Creazione o aggiornamento idempotente: l'id è generato dal client (UUID v7). */
+    /**
+     * Creazione o aggiornamento idempotente: l'id è generato dal client (UUID v7). Con
+     * {@code If-Match: "<versione>"} la scrittura vale solo se il record è ancora a quella
+     * versione, altrimenti 409 con lo stato attuale (ADR 0029); senza header vince l'ultima.
+     */
     @PutMapping("/api/daily-reports/{id}")
     @PreAuthorize("hasAuthority('daily-reports:write')")
     public RapportinoDto upsert(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+                                 @RequestHeader(value = "If-Match", required = false) String ifMatch,
                                  @Valid @RequestBody RapportinoDto.Input input) {
-        return service.upsert(id, input, jwt.getSubject());
+        return service.upsert(id, input, jwt.getSubject(), VersioneAttesa.daIfMatch(ifMatch));
     }
 
     /**

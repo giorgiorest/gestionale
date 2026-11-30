@@ -35,6 +35,11 @@ const PULL_CURSOR_KEY = 'pull';
 /** Intervallo del pull periodico in background. */
 const PULL_INTERVAL_MS = 120_000;
 
+/** Tabella locale di un'entità della outbox, il cui nome è quello dell'URL (`daily-reports`), non di `sync/changes` (`daily_reports`). */
+function outboxTable(db: DbLocale, entity: string): Table<LocalRow, string> | null {
+  return localTable(db, entity.replace(/-/g, '_'));
+}
+
 /** Entità esposte da `GET /api/sync/changes` che hanno una tabella Dexie locale (ADR: vedi local-db.ts). */
 function localTable(db: DbLocale, entity: string): Table<LocalRow, string> | null {
   switch (entity) {
@@ -83,12 +88,15 @@ export class SincronizzazioneService {
   private readonly apiUrl = inject(API_URL);
   private readonly profile = inject(ProfiloService);
 
+  private enqueueTail: Promise<void> = Promise.resolve();
   private flushing: Promise<number> | null = null;
   private pulling: Promise<number> | null = null;
   private pullTimer: ReturnType<typeof setInterval> | null = null;
 
   /** Voci in attesa di invio. */
   readonly pending = signal(0);
+  /** Voci rifiutate dal server perché il record è cambiato: aspettano la scelta dell'utente (ADR 0029). */
+  readonly conflicts = signal(0);
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -101,16 +109,34 @@ export class SincronizzazioneService {
   }
 
   /** Registra una modifica locale nella outbox e restituisce la voce creata. */
-  async enqueue(entity: string, operation: OutboxOperation, payload: OutboxPayload): Promise<OutboxEntry> {
-    const entry: OutboxEntry = {
-      id: uuidv7(),
-      entity,
-      operation,
-      payload,
-      createdAt: new Date().toISOString(),
-      attempts: 0,
-    };
-    await this.db.outbox.add(entry);
+  async enqueue(
+    entity: string,
+    operation: OutboxOperation,
+    payload: OutboxPayload,
+    options: { baseVersion?: number } = {},
+  ): Promise<OutboxEntry> {
+    // Accodamenti in serie, con `createdAt` strettamente crescente: l'ordine di invio è quello di
+    // `createdAt`, e due voci nello stesso millisecondo (UUID v7 non monotono) si invertirebbero.
+    const run = this.enqueueTail.then(async () => {
+      const last = await this.db.outbox.orderBy('createdAt').last();
+      const at = Math.max(Date.now(), last ? Date.parse(last.createdAt) + 1 : 0);
+      const entry: OutboxEntry = {
+        id: uuidv7(),
+        entity,
+        operation,
+        payload,
+        createdAt: new Date(at).toISOString(),
+        attempts: 0,
+        ...(options.baseVersion === undefined ? {} : { baseVersion: options.baseVersion }),
+      };
+      await this.db.outbox.add(entry);
+      return entry;
+    });
+    this.enqueueTail = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    const entry = await run;
     await this.refreshPending();
     return entry;
   }
@@ -214,17 +240,77 @@ export class SincronizzazioneService {
 
   async refreshPending(): Promise<void> {
     this.pending.set(await this.db.outbox.count());
+    this.conflicts.set((await this.db.outbox.filter((e) => !!e.conflict).count()));
+  }
+
+  /** Modifiche rifiutate per conflitto di versione, in ordine di creazione. */
+  conflitti(): Promise<OutboxEntry[]> {
+    return this.db.outbox.orderBy('createdAt').filter((e) => !!e.conflict).toArray();
+  }
+
+  /**
+   * Risolve un conflitto (ADR 0029): `locale` rimanda la modifica ripartendo dalla versione del
+   * server, `server` scarta le modifiche locali di quel record e ne tiene la copia del server.
+   */
+  async risolviConflitto(entryId: string, scelta: 'locale' | 'server'): Promise<void> {
+    const entry = await this.db.outbox.get(entryId);
+    if (!entry?.conflict) {
+      return;
+    }
+    const server = entry.conflict.server;
+    if (scelta === 'locale') {
+      await this.db.outbox.update(entryId, {
+        baseVersion: Number(server['version']),
+        conflict: undefined,
+        lastError: undefined,
+      });
+    } else {
+      const id = (entry.payload as OutboxPayload).id;
+      const table = outboxTable(this.db, entry.entity);
+      const tenantId = (await this.profile.load())?.tenant?.id ?? '';
+      const sameRecord = (await this.db.outbox.where('entity').equals(entry.entity).toArray()).filter(
+        (e) => (e.payload as OutboxPayload).id === id,
+      );
+      await this.db.outbox.bulkDelete(sameRecord.map((e) => e.id));
+      await table?.put({ ...server, id, tenantId });
+    }
+    await this.refreshPending();
+    if (scelta === 'locale') {
+      void this.flush();
+    }
   }
 
   private async doFlush(): Promise<number> {
     let sent = 0;
     const entries = await this.db.outbox.orderBy('createdAt').toArray();
-    for (const entry of entries) {
+    // Un record in conflitto blocca le sue modifiche successive: l'utente deve prima scegliere.
+    const key = (e: OutboxEntry) => `${e.entity}/${(e.payload as OutboxPayload).id}`;
+    const inConflict = new Set(entries.filter((e) => e.conflict).map(key));
+    for (const queued of entries) {
+      if (queued.conflict || inConflict.has(key(queued))) {
+        continue;
+      }
+      // Riletta: un invio precedente può aver aggiornato la versione di partenza (alignVersions).
+      const entry = await this.db.outbox.get(queued.id);
+      if (!entry) {
+        continue;
+      }
       try {
-        await this.send(entry);
+        const response = await this.send(entry);
         await this.db.outbox.delete(entry.id);
+        await this.alignVersions(entry, response);
         sent++;
       } catch (error) {
+        const server = conflictServerState(error);
+        if (server) {
+          inConflict.add(key(entry));
+          await this.db.outbox.update(entry.id, {
+            attempts: entry.attempts + 1,
+            lastError: 'Il record è stato modificato da un altro utente',
+            conflict: { server },
+          });
+          continue;
+        }
         const retryLater = isTransient(error);
         await this.db.outbox.update(entry.id, {
           attempts: entry.attempts + 1,
@@ -239,11 +325,45 @@ export class SincronizzazioneService {
     return sent;
   }
 
+  /**
+   * Dopo una scrittura riuscita il server ha una versione nuova: la copia locale e le modifiche
+   * ancora in coda sullo stesso record devono ripartire da quella, altrimenti la seconda modifica
+   * fatta offline sullo stesso record risulterebbe in conflitto con la prima.
+   */
+  private async alignVersions(entry: OutboxEntry, response: unknown): Promise<void> {
+    const version = (response as { version?: unknown } | null)?.version;
+    if (entry.operation === 'delete' || typeof version !== 'number') {
+      return;
+    }
+    const id = (entry.payload as OutboxPayload).id;
+    const later = (await this.db.outbox.where('entity').equals(entry.entity).toArray()).filter(
+      (e) => e.operation === 'update' && (e.payload as OutboxPayload).id === id,
+    );
+    for (const e of later) {
+      await this.db.outbox.update(e.id, { baseVersion: version });
+    }
+    await outboxTable(this.db, entry.entity)?.update(id, { version });
+  }
+
   private send(entry: OutboxEntry): Promise<unknown> {
     const { id, ...body } = entry.payload as OutboxPayload;
     const url = `${this.apiUrl}/${entry.entity}/${encodeURIComponent(id)}`;
-    return firstValueFrom(entry.operation === 'delete' ? this.http.delete(url) : this.http.put(url, body));
+    if (entry.operation === 'delete') {
+      return firstValueFrom(this.http.delete(url));
+    }
+    const headers: Record<string, string> =
+      entry.baseVersion === undefined ? {} : { 'If-Match': `"${entry.baseVersion}"` };
+    return firstValueFrom(this.http.put(url, body, { headers }));
   }
+}
+
+/** Stato del server contenuto in un 409 «conflitto di versione», oppure `null` per ogni altro errore. */
+function conflictServerState(error: unknown): Record<string, unknown> | null {
+  if (!(error instanceof HttpErrorResponse) || error.status !== 409) {
+    return null;
+  }
+  const problem = error.error as { type?: string; current?: Record<string, unknown> } | null;
+  return problem?.type === 'urn:gestionale:conflitto-versione' && problem.current ? problem.current : null;
 }
 
 function isTransient(error: unknown): boolean {

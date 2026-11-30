@@ -64,6 +64,21 @@ describe('SyncService', () => {
     expect(service.pending()).toBe(1);
   });
 
+  it("le voci accodate nello stesso millisecondo mantengono l'ordine di accodamento", async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+    try {
+      await Promise.all([
+        service.enqueue('customers', 'create', { id: 'c1', name: 'Rossi' }),
+        service.enqueue('customers', 'update', { id: 'c1', name: 'Rossi 2' }),
+        service.enqueue('customers', 'delete', { id: 'c1' }),
+      ]);
+    } finally {
+      vi.restoreAllMocks();
+    }
+
+    expect((await outbox()).map((e) => e.operation)).toEqual(['create', 'update', 'delete']);
+  });
+
   it('flush invia in ordine con PUT idempotente e svuota la outbox', async () => {
     await service.enqueue('customers', 'create', { id: 'c1', name: 'Rossi' });
     await service.enqueue('customers', 'update', { id: 'c1', name: 'Rossi S.p.A.' });
@@ -239,5 +254,109 @@ describe('SyncService', () => {
 
     expect(await done).toBe(0);
     expect(await clienti()).toHaveLength(1);
+  });
+
+  describe('conflitti di versione (If-Match, ADR 0029)', () => {
+    const CONFLITTO = {
+      type: 'urn:gestionale:conflitto-versione',
+      status: 409,
+      current: { id: 'r1', weather: 'Pioggia', notes: null, version: 5 },
+    };
+
+    it("invia la versione di partenza come If-Match e non la mette nel corpo", async () => {
+      await service.enqueue('daily-reports', 'update', { id: 'r1', weather: 'Vento' }, { baseVersion: 4 });
+
+      const done = service.flush();
+      const req = await ottieni('/api/daily-reports/r1');
+      expect(req.request.headers.get('If-Match')).toBe('"4"');
+      expect(req.request.body).toEqual({ weather: 'Vento' });
+      req.flush({ version: 5 });
+      await done;
+    });
+
+    it('un 409 di conflitto tiene la voce con lo stato del server e blocca solo quel record', async () => {
+      await service.enqueue('daily-reports', 'update', { id: 'r1', weather: 'Vento' }, { baseVersion: 4 });
+      await service.enqueue('daily-reports', 'update', { id: 'r1', weather: 'Nebbia' }, { baseVersion: 4 });
+      await service.enqueue('customers', 'create', { id: 'c1', name: 'Rossi' });
+
+      const done = service.flush();
+      (await ottieni('/api/daily-reports/r1')).flush(CONFLITTO, { status: 409, statusText: 'Conflict' });
+      (await ottieni('/api/customers/c1')).flush({});
+
+      expect(await done).toBe(1);
+      const rimaste = await outbox();
+      expect(rimaste).toHaveLength(2);
+      expect(rimaste[0].conflict?.server['version']).toBe(5);
+      expect(rimaste[1].conflict).toBeUndefined(); // seconda modifica sullo stesso record: ferma, non inviata
+      expect(service.conflicts()).toBe(1);
+      http.expectNone('/api/daily-reports/r1');
+    });
+
+    it('un 409 che non è di versione resta un errore definitivo, senza conflitto', async () => {
+      await service.enqueue('daily-reports', 'update', { id: 'r1', weather: 'Vento' }, { baseVersion: 4 });
+
+      const done = service.flush();
+      (await ottieni('/api/daily-reports/r1')).flush(
+        { type: 'about:blank', status: 409, detail: 'Rapportino non modificabile' },
+        { status: 409, statusText: 'Conflict' },
+      );
+      await done;
+
+      const [entry] = await outbox();
+      expect(entry.conflict).toBeUndefined();
+      expect(entry.lastError).toBe('HTTP 409');
+      expect(service.conflicts()).toBe(0);
+    });
+
+    it('«tieni la mia» rimanda la modifica ripartendo dalla versione del server', async () => {
+      await service.enqueue('daily-reports', 'update', { id: 'r1', weather: 'Vento' }, { baseVersion: 4 });
+      const first = service.flush();
+      (await ottieni('/api/daily-reports/r1')).flush(CONFLITTO, { status: 409, statusText: 'Conflict' });
+      await first;
+      const [conflitto] = await outbox();
+
+      await service.risolviConflitto(conflitto.id, 'locale');
+
+      const retry = await ottieni('/api/daily-reports/r1');
+      expect(retry.request.headers.get('If-Match')).toBe('"5"');
+      retry.flush({ version: 6 });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(await outbox()).toEqual([]);
+      expect(service.conflicts()).toBe(0);
+    });
+
+    it('«usa quella del server» scarta le modifiche locali del record e ne tiene la copia del server', async () => {
+      await db.dailyReports.put({ id: 'r1', tenantId: TENANT, weather: 'Vento', version: 4 } as never);
+      await service.enqueue('daily-reports', 'update', { id: 'r1', weather: 'Vento' }, { baseVersion: 4 });
+      await service.enqueue('daily-reports', 'update', { id: 'r1', weather: 'Nebbia' }, { baseVersion: 4 });
+      const first = service.flush();
+      (await ottieni('/api/daily-reports/r1')).flush(CONFLITTO, { status: 409, statusText: 'Conflict' });
+      await first;
+      const [conflitto] = await outbox();
+
+      await service.risolviConflitto(conflitto.id, 'server');
+
+      expect(await outbox()).toEqual([]);
+      expect(await db.dailyReports.get('r1')).toMatchObject({ weather: 'Pioggia', version: 5, tenantId: TENANT });
+      expect(service.pending()).toBe(0);
+      expect(service.conflicts()).toBe(0);
+    });
+
+    it('due modifiche offline sullo stesso record: la seconda riparte dalla versione della prima', async () => {
+      await db.dailyReports.put({ id: 'r1', tenantId: TENANT, version: 4 } as never);
+      await service.enqueue('daily-reports', 'update', { id: 'r1', weather: 'A' }, { baseVersion: 4 });
+      await service.enqueue('daily-reports', 'update', { id: 'r1', weather: 'B' }, { baseVersion: 4 });
+
+      const done = service.flush();
+      const first = await ottieni('/api/daily-reports/r1');
+      expect(first.request.headers.get('If-Match')).toBe('"4"');
+      first.flush({ version: 5 });
+      const second = await ottieni('/api/daily-reports/r1');
+      expect(second.request.headers.get('If-Match')).toBe('"5"');
+      second.flush({ version: 6 });
+
+      expect(await done).toBe(2);
+      expect(await db.dailyReports.get('r1')).toMatchObject({ version: 6 });
+    });
   });
 });

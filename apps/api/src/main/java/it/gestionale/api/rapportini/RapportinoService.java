@@ -4,6 +4,8 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+
+import it.gestionale.api.condiviso.ConflittoVersioneException;
 import java.util.UUID;
 
 import it.gestionale.api.accesso.Ruolo;
@@ -61,9 +63,30 @@ public class RapportinoService {
      */
     @Transactional
     public RapportinoDto upsert(UUID id, RapportinoDto.Input input, String actorUserId) {
+        return upsert(id, input, actorUserId, null);
+    }
+
+    /**
+     * Come {@link #upsert(UUID, RapportinoDto.Input, String)}, ma se {@code versioneAttesa} è
+     * indicata la scrittura vale solo se il record è ancora a quella versione (ADR 0029). Un
+     * reinvio di una scrittura già applicata (stesso contenuto, risposta persa) non è un conflitto.
+     */
+    @Transactional
+    public RapportinoDto upsert(UUID id, RapportinoDto.Input input, String actorUserId, Long versioneAttesa) {
         UUID tenantId = ContestoTenant.require();
         UUID commessaId = input.commessaId();
         Optional<Rapportino> existing = reports.findByIdAndTenantId(id, tenantId);
+        if (versioneAttesa != null) {
+            existing.filter(r -> r.getVersion() != versioneAttesa)
+                    .ifPresent(r -> {
+                        if (r.getCommessaId().equals(commessaId) && r.getDate().equals(input.date())
+                                && java.util.Objects.equals(r.getWeather(), input.weather())
+                                && java.util.Objects.equals(r.getNotes(), input.notes())) {
+                            return; // stessa scrittura già applicata: reinvio idempotente
+                        }
+                        throw new ConflittoVersioneException(RapportinoDto.from(r));
+                    });
+        }
         // Un rapportino non più DRAFT non è modificabile da questo endpoint ordinario (#51): solo
         // submit/close possono farlo cambiare stato. Un id nuovo è sempre DRAFT, niente da
         // controllare.

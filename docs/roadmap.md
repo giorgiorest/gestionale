@@ -81,7 +81,7 @@ debito da pagare moltiplicato per il numero di entità.
 | 1.2 | `GET /api/sync/changes` con cursore per entità (`updated_at` + id) e tombstones | V17 | ✅ |
 | 1.3 | `pullChanges` nel client: cursore in `syncState`, applicazione locale, schermata «modifiche non inviate» | — | ✅ |
 | 1.4 | Liste paginate, ordinate e ricercabili ([ADR 0014](decisioni/0014-liste-paginate.md)) su `customers`, con gli indici | V18 | ✅ |
-| 1.5 | Conflitti: `If-Match`/409, risoluzione nell'interfaccia | — | ⬜ |
+| 1.5 | Conflitti: `If-Match`/409, risoluzione nell'interfaccia ([ADR 0029](decisioni/0029-conflitti-di-versione.md)). Attivo sui rapportini; le altre entità lo adottano quando hanno una modifica in UI | — | ✅ |
 | 1.6 | Test offline su Dexie reale (`fake-indexeddb`, non più un database finto): ciclo offline → online, riavvio, pull dopo l'invio; listener `online` rimosso alla distruzione del servizio (nota: il test end-to-end nel browser resta la 5.11) | — | ✅ |
 
 ## Fase 2 — Anagrafiche del mestiere

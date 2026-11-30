@@ -25,6 +25,7 @@ import it.gestionale.api.risorse.RisorsaSconosciutaException;
 import it.gestionale.api.sincronizzazione.CursoreNonValidoException;
 import it.gestionale.api.tenant.TenantMancanteException;
 import org.springframework.dao.DataIntegrityViolationException;
+import it.gestionale.api.condiviso.ConflittoVersioneException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -66,6 +67,18 @@ public class GestoreErroriApi {
     ProblemDetail optimisticLock(OptimisticLockingFailureException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
                 "Il record è stato modificato da un altro utente: ricarica i dati e riprova");
+    }
+
+    /**
+     * Conflitto di versione (If-Match, ADR 0029): il corpo porta lo stato attuale del server in
+     * {@code current}, e {@code type} lo distingue dagli altri 409 (stato non ammesso, dati duplicati).
+     */
+    @ExceptionHandler(ConflittoVersioneException.class)
+    ProblemDetail versionConflict(ConflittoVersioneException e) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+        problem.setType(java.net.URI.create("urn:gestionale:conflitto-versione"));
+        problem.setProperty("current", e.getAttuale());
+        return problem;
     }
 
     @ExceptionHandler(DestinatarioSconosciutoException.class)
