@@ -67,6 +67,7 @@ Si ripaga entro la seconda PR: serve a non ri-scoprire il progetto a ogni sessio
 | 0.6 | Hook `SessionStart`: branch, PR aperta, prossima voce di roadmap, primo numero Flyway libero | — | ✅ |
 | 0.7 | Monolite modulare e nomi in italiano: backend in 21 moduli a strati senza cicli (`ArchitetturaModulareTest`), cartelle e classi del frontend in italiano ([ADR 0023](decisioni/0023-monolite-modulare-nomi-italiani.md)) | — | ✅ |
 | 0.8 | App Android e Windows nello storage S3, non nell'immagine web: workflow Pubblica APK e Pubblica desktop, `GET /api/releases/{android,windows}` con URL firmati, pagina `/app-desktop` ([ADR 0024](decisioni/0024-apk-su-storage-s3.md)) | — | 🟨 |
+| 0.9 | App iOS con Tauri, distribuita con TestFlight: workflow manuale `ios.yml` (macOS), `Info.ios.plist`, guida «App iOS» ([ADR 0028](decisioni/0028-app-ios-testflight.md)). Richiede l'account Apple Developer (99 $/anno) e i secret `APPLE_*`; da chiudere dopo la prima build installata su un iPhone | — | 🟨 |
 
 > La 0.5 è il rischio singolo più grande del progetto: un backup mai ripristinato non è un backup.
 

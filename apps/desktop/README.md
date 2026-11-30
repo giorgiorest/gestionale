@@ -1,4 +1,4 @@
-# App impacchettata (Tauri 2) — Windows e Android
+# App impacchettata (Tauri 2) — Windows, Android e iOS
 
 L'app **incapsula la build web** di `apps/web`: nessun codice duplicato.
 Tauri fornisce la finestra nativa e i pacchetti: su Windows **MSI** e setup **.exe** (NSIS,
@@ -313,6 +313,54 @@ npm run tauri -- android dev
 Come `npm run dev` sul desktop, carica `http://localhost:4200` con ricarica automatica: l'app si
 comporta come la web (client `gestionale-web`, proxy `/api`). Le build di debug usano la chiave di
 debug di Android, quindi `key.properties` non serve.
+
+## App iOS
+
+Stesso progetto e stessa build web, distribuita **solo con TestFlight** ([ADR 0028](../../docs/decisioni/0028-app-ios-testflight.md)):
+l'IPA non si scarica da `/app-desktop`. Il progetto Xcode non è versionato, lo genera il workflow.
+Non si compila su Linux né su Windows: serve macOS con Xcode, oppure il workflow.
+
+### Una volta sola (account Apple)
+
+1. Iscriviti all'**Apple Developer Program** (99 $/anno) su developer.apple.com.
+2. In *Certificates, Identifiers & Profiles*: crea l'**App ID** `it.gestionale.desktop`, un certificato
+   **Apple Distribution** (esportalo come `.p12` con password dal Portachiavi) e un profilo
+   **App Store** per quell'App ID e quel certificato.
+3. In *App Store Connect → App* crea l'app «Civil Beefy» con lo stesso Bundle ID.
+4. In *App Store Connect → Utenti e accesso → Chiavi* crea una **chiave API** (ruolo *Developer* o *App Manager*):
+   annota Key ID e Issuer ID e scarica il file `.p8` (si scarica una volta sola).
+5. Imposta i secret del repository (i valori in base64 con `base64 -i file | pbcopy`; mai nel codice):
+
+```bash
+gh secret set APPLE_CERTIFICATE < <(base64 -i certificato.p12)
+gh secret set APPLE_CERTIFICATE_PASSWORD
+gh secret set IOS_MOBILE_PROVISION < <(base64 -i profilo.mobileprovision)
+gh secret set APPLE_DEVELOPMENT_TEAM      # Team ID, 10 caratteri
+gh secret set APPLE_API_KEY               # Key ID
+gh secret set APPLE_API_ISSUER            # Issuer ID
+gh secret set APPLE_API_KEY_BASE64 < <(base64 -i AuthKey_XXXXXXXXXX.p8)
+```
+
+### Costruire e caricare
+
+*Actions → iOS TestFlight → Run workflow*. Dopo qualche minuto (più il tempo di elaborazione di Apple)
+la build compare in *App Store Connect → TestFlight*. Il numero di build è il numero dell'esecuzione.
+
+### Installare sull'iPhone
+
+1. Dall'App Store installa **TestFlight** (gratis).
+2. In App Store Connect → TestFlight aggiungi un tester (con la sua email Apple) o crea un link pubblico.
+3. Dall'iPhone apri l'invito o il link, tocca *Accetta* e poi *Installa*. Al primo avvio l'app chiede
+   l'indirizzo del server, come su Windows e Android.
+
+Le build di TestFlight scadono dopo 90 giorni.
+
+| Problema | Causa |
+|----------|-------|
+| Il workflow si ferma subito con «Manca il secret …» | Secret non impostato (elenco sopra). |
+| `altool`: errore di autenticazione | Ruolo della chiave API insufficiente, o Key ID/Issuer ID sbagliati. |
+| App Store Connect rifiuta l'IPA per l'icona | L'icona ha trasparenza o non è 1024×1024: sostituisci `src-tauri/icons/icon.png`. |
+| Build «Missing Compliance» in TestFlight | Manca `ITSAppUsesNonExemptEncryption` in `Info.ios.plist` (c'è: verifica che sia stato unito). |
 
 ## Problemi frequenti
 

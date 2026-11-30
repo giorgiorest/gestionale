@@ -53,7 +53,9 @@ Lo stato del dominio e il lavoro da fare, diviso in pull request: [roadmap.md](r
     server; l'APK sta nello storage S3 dei rilasci e lo serve un URL firmato dall'API
     ([ADR 0024](decisioni/0024-apk-su-storage-s3.md)), anche gli installer Windows. Desktop e Android condividono il modo di riconoscersi
     (`isPackagedDesktopApp()`), la scelta del server al primo avvio e il client OIDC
-    `gestionale-desktop`. iOS non è previsto.
+    `gestionale-desktop`.
+  - **iOS**: ancora lo stesso progetto Tauri, IPA caricato su TestFlight dal workflow manuale
+    `ios.yml`; non passa dallo storage S3 ([ADR 0028](decisioni/0028-app-ios-testflight.md)).
 - Il frontend nasconde la UI non inclusa nel piano (`*appHasFeature`, `featureGuard`) o non
   consentita dal ruolo (`*appHasPermission`, `permissionGuard`), ma **non è una protezione**:
   ogni controllo vale solo se ripetuto nel backend.
