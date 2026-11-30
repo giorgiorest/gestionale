@@ -541,7 +541,11 @@ export class DettaglioTenantPage {
   }
 
   async setRoles(user: ConsoleUser, selected: string[]): Promise<void> {
-    const roles = normalizeRoles(selected, user.roles);
+    // Il selettore restituisce solo i ruoli che ha come opzioni: quelli dell'utente che non sono tra le
+    // opzioni (elenco dei ruoli non caricato) si conservano, altrimenti si perderebbero in silenzio.
+    const options = this.roleOptions();
+    const unlisted = user.roles.filter((r) => !options.includes(r) && !selected.includes(r));
+    const roles = normalizeRoles([...selected, ...unlisted], user.roles);
     if (!roles.length) {
       this.usersError.set('Serve almeno un ruolo');
       await this.loadUsers();
