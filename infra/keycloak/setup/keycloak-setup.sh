@@ -8,6 +8,8 @@
 #     (cerca il client dei ruoli: con i permessi v2 vede solo quello);
 #   - ruoli personalizzati delle aziende (ADR 0025): ruoli-permesso del realm, client "gestionale-ruoli"
 #     e permessi amministrativi fini (v2) con cui il service account gestisce SOLO quel client;
+#   - passkey facoltativa nel realm gestionale (voce 5.14, ADR 0026): policy WebAuthn Passwordless con
+#     passkey attive; il realm piattaforma non si tocca;
 #   - verifica che il realm "piattaforma" esista (lo importa Keycloak all'avvio, --import-realm).
 #
 # Usa l'amministratore di Keycloak del .env (KEYCLOAK_ADMIN / KEYCLOAK_ADMIN_PASSWORD). Se non è
@@ -156,6 +158,20 @@ if [ -n "$perm_client" ] && [ -n "$sa_user" ] && [ -n "$ruoli_id" ]; then
   echo "Ruoli personalizzati pronti (client $RUOLI_CLIENT, permessi v2 del service account)."
 else
   echo "ATTENZIONE: permessi v2 dei ruoli personalizzati non configurati (client admin-permissions o service account assenti)." >&2
+fi
+
+# --- Passkey facoltativa (voce 5.14) ----------------------------------------------------------------
+# Solo nel realm dei dipendenti: la policy WebAuthn Passwordless con le passkey attive aggiunge alla
+# pagina di accesso la conditional UI e il pulsante «Accedi con Passkey», accanto alla password
+# (il flusso browser è quello di default, non cambia). La registrazione è volontaria (console account,
+# «Accesso e sicurezza»): nessuna azione richiesta. RP ID vuoto = dominio pubblico di Keycloak.
+# Il realm «piattaforma» non si tocca: password + OTP obbligatoria (ADR 0010).
+printf '{"webAuthnPolicyPasswordlessRpEntityName": "Civil Beefy", "webAuthnPolicyPasswordlessPasskeysEnabled": true, "webAuthnPolicyPasswordlessUserVerificationRequirement": "required", "webAuthnPolicyPasswordlessRequireResidentKey": "Yes", "webAuthnPolicyPasswordlessResidentKey": "required"}' |
+  "$KC" update realms/gestionale --config "$CFG" -f - > /dev/null
+if [ "${PIPESTATUS[1]}" -eq 0 ]; then
+  echo "Passkey facoltativa attiva nel realm gestionale."
+else
+  echo "ATTENZIONE: policy delle passkey non applicata al realm gestionale (aggiornamento rifiutato da Keycloak)." >&2
 fi
 
 # Aspetto delle pagine di accesso: tema di prodotto e nome (configurazione di prodotto, come nei

@@ -50,6 +50,11 @@ font (Inter) e icone (Material Symbols) sono inclusi nell'app. Eccezione possibi
 cliente su un altro dominio** (`BRAND_LOGO_URL`) fa arrivare a quel dominio l'IP di chi apre l'app:
 meglio ospitarlo sullo stesso sito.
 
+**Passkey (facoltative)**: l'accesso con passkey non aggiunge cookie né archivi nel browser. La chiave
+**pubblica** è conservata da Keycloak insieme all'utente; la chiave **privata** non lascia il
+dispositivo (o il gestore di passkey dell'utente). Non si registrano dati biometrici: la verifica
+(impronta, volto, PIN) avviene sul dispositivo ([ADR 0026](decisioni/0026-passkey-facoltativa.md)).
+
 **Regola per gli sviluppi futuri**: un nuovo cookie o archivio nel browser va aggiunto alla pagina
 `/privacy` (`apps/web/src/app/features/privacy`) e a questa tabella. Strumenti di statistica, mappe,
 video o font esterni richiederebbero il **banner di consenso**: vanno evitati o discussi prima.
@@ -73,6 +78,7 @@ Il database locale contiene dati personali. Per non lasciarli a chi usa lo stess
 | **HTTPS** obbligatorio con HSTS; solo le porte 80/443 esposte | Caddy, `infra/deploy/oracle` |
 | Login con **Authorization Code + PKCE**, token in sessionStorage | `oidc-client-ts`, Keycloak |
 | **Password** di almeno 10 caratteri, diverse da nome utente ed email; **blocco** dopo 10 tentativi falliti | realm `gestionale` |
+| **Passkey** facoltativa (WebAuthn) accanto alla password: chiave pubblica in Keycloak, privata sul dispositivo | realm `gestionale`, ADR 0026 |
 | Sessione: scade dopo **30 minuti** di inattività, al massimo **10 ore** | realm `gestionale` |
 | **Registro degli accessi** (login riusciti e falliti, IP) conservato **90 giorni**; registro delle operazioni degli amministratori | realm `gestionale` (eventi) |
 | Amministrazione della piattaforma con account separati, **OTP obbligatoria**, nessun accesso ai dati di dominio delle aziende, **registro delle operazioni** (`platform_audit`) | console di piattaforma, ADR 0010 |
