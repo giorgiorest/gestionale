@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Injectable, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { Table } from 'dexie';
 import { firstValueFrom } from 'rxjs';
 import { API_URL } from '../api/api-url';
@@ -92,10 +92,11 @@ export class SincronizzazioneService {
 
   constructor() {
     if (typeof window !== 'undefined') {
-      window.addEventListener('online', () => {
-        void this.flush();
-        void this.pullChanges();
-      });
+      // Prima si inviano le modifiche locali, poi si scaricano quelle remote: così il pull non
+      // salta più i record appena inviati e vede il loro stato definitivo.
+      const onOnline = () => void this.flush().then(() => this.pullChanges());
+      window.addEventListener('online', onOnline);
+      inject(DestroyRef).onDestroy(() => window.removeEventListener('online', onOnline));
     }
   }
 
@@ -187,24 +188,26 @@ export class SincronizzazioneService {
         console.warn(`pullChanges: nessuna tabella locale per l'entità "${entity}", modifiche ignorate.`);
         continue;
       }
-      const pending = await this.pendingByEntity(entity);
-      const toUpsert: LocalRow[] = [];
-      const toDelete: string[] = [];
-      for (const change of changes) {
-        if (pending.has(change.id)) {
-          continue; // Una modifica locale non ancora inviata ha la precedenza.
+      // Lettura della outbox e scrittura nella stessa transazione: una modifica accodata nel
+      // frattempo non può essere sovrascritta da un record remoto.
+      applied += await this.db.transaction('rw', table, this.db.outbox, async () => {
+        const pending = await this.pendingByEntity(entity);
+        const toUpsert: LocalRow[] = [];
+        const toDelete: string[] = [];
+        for (const change of changes) {
+          if (pending.has(change.id)) {
+            continue; // Una modifica locale non ancora inviata ha la precedenza.
+          }
+          if (change.deleted) {
+            toDelete.push(change.id);
+          } else {
+            toUpsert.push({ ...(change.data as Record<string, unknown>), id: change.id, tenantId });
+          }
         }
-        if (change.deleted) {
-          toDelete.push(change.id);
-        } else {
-          toUpsert.push({ ...(change.data as Record<string, unknown>), id: change.id, tenantId });
-        }
-        applied++;
-      }
-      await Promise.all([
-        toUpsert.length ? table.bulkPut(toUpsert) : Promise.resolve(),
-        toDelete.length ? table.bulkDelete(toDelete) : Promise.resolve(),
-      ]);
+        if (toUpsert.length) await table.bulkPut(toUpsert);
+        if (toDelete.length) await table.bulkDelete(toDelete);
+        return toUpsert.length + toDelete.length;
+      });
     }
     return applied;
   }

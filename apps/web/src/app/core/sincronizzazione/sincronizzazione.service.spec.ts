@@ -1,85 +1,33 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpRequest } from '@angular/common/http';
+import { TestRequest, HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { API_URL } from '../api/api-url';
 import { ProfiloService } from '../profilo/profilo.service';
-import { LOCAL_DB, ClienteLocale, DbLocale, OutboxEntry, StatoSincronizzazione } from '../../db/db-locale';
+import { LOCAL_DB, DbLocale } from '../../db/db-locale';
 import { SincronizzazioneService } from './sincronizzazione.service';
 
 const TENANT = 'tenant-1';
 
-/** Outbox, clienti e stato della sincronizzazione in memoria: jsdom non ha IndexedDB. */
-function fakeDb(entries: OutboxEntry[], customers: ClienteLocale[], syncState: StatoSincronizzazione[]): DbLocale {
-  return {
-    outbox: {
-      add: async (entry: OutboxEntry) => {
-        entries.push(entry);
-        return entry.id;
-      },
-      count: async () => entries.length,
-      delete: async (id: string) => {
-        entries.splice(entries.findIndex((e) => e.id === id), 1);
-      },
-      update: async (id: string, changes: Partial<OutboxEntry>) => {
-        Object.assign(entries.find((e) => e.id === id)!, changes);
-        return 1;
-      },
-      orderBy: () => ({ toArray: async () => [...entries].sort((a, b) => a.createdAt.localeCompare(b.createdAt)) }),
-      where: (field: 'entity') => ({
-        equals: (value: string) => ({
-          sortBy: async (key: 'createdAt') =>
-            entries
-              .filter((e) => e[field] === value)
-              .sort((a, b) => a[key].localeCompare(b[key])),
-        }),
-      }),
-    },
-    customers: {
-      bulkPut: async (rows: ClienteLocale[]) => {
-        for (const row of rows) {
-          const i = customers.findIndex((c) => c.id === row.id);
-          if (i >= 0) customers[i] = row;
-          else customers.push(row);
-        }
-      },
-      bulkDelete: async (ids: string[]) => {
-        for (const id of ids) {
-          const i = customers.findIndex((c) => c.id === id);
-          if (i >= 0) customers.splice(i, 1);
-        }
-      },
-    },
-    syncState: {
-      get: async (key: string) => syncState.find((s) => s.key === key),
-      put: async (row: StatoSincronizzazione) => {
-        const i = syncState.findIndex((s) => s.key === row.key);
-        if (i >= 0) syncState[i] = row;
-        else syncState.push(row);
-        return row.key;
-      },
-    },
-  } as unknown as DbLocale;
-}
+/** IndexedDB in memoria: jsdom non ne ha una; si passa a Dexie in modo esplicito. */
+const FAKE_IDB = { indexedDB: new IDBFactory(), IDBKeyRange };
+const nuovoDb = (name = `test-${crypto.randomUUID()}`) => new DbLocale(name, FAKE_IDB);
 
-const tick = () => new Promise((resolve) => setTimeout(resolve));
 
 describe('SyncService', () => {
-  let entries: OutboxEntry[];
-  let customers: ClienteLocale[];
-  let syncState: StatoSincronizzazione[];
+  let db: DbLocale;
   let service: SincronizzazioneService;
   let http: HttpTestingController;
 
   beforeEach(() => {
-    entries = [];
-    customers = [];
-    syncState = [];
+    db = nuovoDb();
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: API_URL, useValue: '/api' },
-        { provide: LOCAL_DB, useValue: fakeDb(entries, customers, syncState) },
+        { provide: LOCAL_DB, useValue: db },
         { provide: ProfiloService, useValue: { load: async () => ({ tenant: { id: TENANT } }) } },
       ],
     });
@@ -87,10 +35,29 @@ describe('SyncService', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
+  afterEach(async () => {
+    http.verify();
+    await db.delete();
+  });
+
+  /** Attende che il servizio emetta la richiesta (le operazioni su IndexedDB sono asincrone). */
+  async function ottieni(match: string | ((r: HttpRequest<unknown>) => boolean)): Promise<TestRequest> {
+    for (let i = 0; i < 200; i++) {
+      const found = http.match(match as never);
+      if (found.length) return found[0];
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    throw new Error(`Richiesta non emessa: ${typeof match === 'string' ? match : 'funzione'}`);
+  }
+
+  const outbox = () => db.outbox.orderBy('createdAt').toArray();
+  const clienti = () => db.customers.toArray();
+  const stato = () => db.syncState.toArray();
+
   it('enqueue registra la modifica nella outbox', async () => {
     const entry = await service.enqueue('customers', 'create', { id: 'c1', name: 'Rossi' });
 
-    expect(entries).toEqual([entry]);
+    expect(await outbox()).toEqual([entry]);
     expect(entry.operation).toBe('create');
     expect(entry.attempts).toBe(0);
     expect(entry.id).toMatch(/^[0-9a-f-]{36}$/);
@@ -102,18 +69,16 @@ describe('SyncService', () => {
     await service.enqueue('customers', 'update', { id: 'c1', name: 'Rossi S.p.A.' });
 
     const done = service.flush();
-    await tick();
-    const first = http.expectOne('/api/customers/c1');
+    const first = await ottieni('/api/customers/c1');
     expect(first.request.method).toBe('PUT');
     expect(first.request.body).toEqual({ name: 'Rossi' });
     first.flush({});
-    await tick();
-    const second = http.expectOne('/api/customers/c1');
+    const second = await ottieni('/api/customers/c1');
     expect(second.request.body).toEqual({ name: 'Rossi S.p.A.' });
     second.flush({});
 
     expect(await done).toBe(2);
-    expect(entries).toEqual([]);
+    expect(await outbox()).toEqual([]);
     expect(service.pending()).toBe(0);
   });
 
@@ -122,13 +87,13 @@ describe('SyncService', () => {
     await service.enqueue('customers', 'create', { id: 'c2', name: 'Bianchi' });
 
     const done = service.flush();
-    await tick();
-    http.expectOne('/api/customers/c1').error(new ProgressEvent('error'));
+    (await ottieni('/api/customers/c1')).error(new ProgressEvent('error'));
 
     expect(await done).toBe(0);
     http.expectNone('/api/customers/c2');
-    expect(entries.map((e) => e.attempts)).toEqual([1, 0]);
-    expect(entries[0].lastError).toBeUndefined();
+    const rimaste = await outbox();
+    expect(rimaste.map((e) => e.attempts)).toEqual([1, 0]);
+    expect(rimaste[0].lastError).toBeUndefined();
   });
 
   it('segna gli errori definitivi e prosegue con le voci successive', async () => {
@@ -136,14 +101,13 @@ describe('SyncService', () => {
     await service.enqueue('customers', 'create', { id: 'c2', name: 'Bianchi' });
 
     const done = service.flush();
-    await tick();
-    http.expectOne('/api/customers/c1').flush({}, { status: 400, statusText: 'Bad Request' });
-    await tick();
-    http.expectOne('/api/customers/c2').flush({});
+    (await ottieni('/api/customers/c1')).flush({}, { status: 400, statusText: 'Bad Request' });
+    (await ottieni('/api/customers/c2')).flush({});
 
     expect(await done).toBe(1);
-    expect(entries).toHaveLength(1);
-    expect(entries[0].lastError).toBe('HTTP 400');
+    const rimaste = await outbox();
+    expect(rimaste).toHaveLength(1);
+    expect(rimaste[0].lastError).toBe('HTTP 400');
   });
 
   it('pendingByEntity restituisce l\'ultima operazione in coda per ogni id', async () => {
@@ -159,8 +123,7 @@ describe('SyncService', () => {
 
   it('pullChanges applica le modifiche ricevute e salva il cursore', async () => {
     const done = service.pullChanges();
-    await tick();
-    http.expectOne((r) => r.url === '/api/sync/changes').flush({
+    (await ottieni((r) => r.url === '/api/sync/changes')).flush({
       cursor: 'cursore-1',
       hasMore: false,
       entities: {
@@ -172,53 +135,109 @@ describe('SyncService', () => {
     });
 
     expect(await done).toBe(2);
-    expect(customers).toEqual([{ id: 'c1', tenantId: TENANT, name: 'Rossi', email: null, version: 0, updatedAt: '2026-01-01T00:00:00Z' }]);
-    expect(syncState).toEqual([{ key: 'pull', cursor: 'cursore-1' }]);
+    expect(await clienti()).toEqual([{ id: 'c1', tenantId: TENANT, name: 'Rossi', email: null, version: 0, updatedAt: '2026-01-01T00:00:00Z' }]);
+    expect(await stato()).toEqual([{ key: 'pull', cursor: 'cursore-1' }]);
   });
 
   it('pullChanges richiama finché hasMore è vero, passando il cursore ricevuto', async () => {
     const done = service.pullChanges();
-    await tick();
-    http.expectOne((r) => r.url === '/api/sync/changes' && r.params.get('cursor') === null).flush({
+    (await ottieni((r) => r.url === '/api/sync/changes' && r.params.get('cursor') === null)).flush({
       cursor: 'cursore-1',
       hasMore: true,
       entities: { customers: [{ id: 'c1', updatedAt: '', version: 0, deleted: false, data: { name: 'Rossi', email: null } }] },
     });
-    await tick();
-    http.expectOne((r) => r.url === '/api/sync/changes' && r.params.get('cursor') === 'cursore-1').flush({
+    (await ottieni((r) => r.url === '/api/sync/changes' && r.params.get('cursor') === 'cursore-1')).flush({
       cursor: 'cursore-2',
       hasMore: false,
       entities: { customers: [{ id: 'c2', updatedAt: '', version: 0, deleted: false, data: { name: 'Bianchi', email: null } }] },
     });
 
     expect(await done).toBe(2);
-    expect(customers.map((c) => c.id).sort()).toEqual(['c1', 'c2']);
+    expect((await clienti()).map((c) => c.id).sort()).toEqual(['c1', 'c2']);
   });
 
   it('pullChanges non sovrascrive un record con una modifica locale ancora in coda', async () => {
     await service.enqueue('customers', 'update', { id: 'c1', name: 'Modificato in locale' });
     const done = service.pullChanges();
-    await tick();
-    http.expectOne((r) => r.url === '/api/sync/changes').flush({
+    (await ottieni((r) => r.url === '/api/sync/changes')).flush({
       cursor: 'cursore-1',
       hasMore: false,
       entities: { customers: [{ id: 'c1', updatedAt: '', version: 0, deleted: false, data: { name: 'Dal server', email: null } }] },
     });
 
     expect(await done).toBe(0);
-    expect(customers).toEqual([]);
+    expect(await clienti()).toEqual([]);
   });
 
   it('pullChanges ignora le entità senza una tabella locale', async () => {
     const done = service.pullChanges();
-    await tick();
-    http.expectOne((r) => r.url === '/api/sync/changes').flush({
+    (await ottieni((r) => r.url === '/api/sync/changes')).flush({
       cursor: 'cursore-1',
       hasMore: false,
       entities: { daily_report_materials: [{ id: 'm1', updatedAt: '', version: 0, deleted: false, data: {} }] },
     });
 
     expect(await done).toBe(0);
-    expect(syncState).toEqual([{ key: 'pull', cursor: 'cursore-1' }]);
+    expect(await stato()).toEqual([{ key: 'pull', cursor: 'cursore-1' }]);
+  });
+
+  it('ciclo offline → online: la modifica resta in coda senza rete e parte al ritorno', async () => {
+    await db.customers.put({ id: 'c0', tenantId: TENANT, name: 'Vecchio' } as never);
+    await service.enqueue('customers', 'create', { id: 'c1', name: 'Creato offline' });
+    await service.enqueue('customers', 'delete', { id: 'c0' });
+
+    // Offline: nessuna risposta dal server, tutto resta in coda.
+    const offline = service.flush();
+    (await ottieni('/api/customers/c1')).error(new ProgressEvent('error'));
+    expect(await offline).toBe(0);
+    expect(service.pending()).toBe(2);
+
+    // Il database locale sopravvive al riavvio dell'app (nuova connessione, stessi dati).
+    const riaperto = nuovoDb(db.name);
+    expect(await riaperto.outbox.count()).toBe(2);
+    riaperto.close();
+
+    // Online: partono in ordine, la outbox si svuota.
+    const online = service.flush();
+    (await ottieni('/api/customers/c1')).flush({});
+    const cancellazione = await ottieni('/api/customers/c0');
+    expect(cancellazione.request.method).toBe('DELETE');
+    cancellazione.flush(null, { status: 204, statusText: 'No Content' });
+    expect(await online).toBe(2);
+    expect(await outbox()).toEqual([]);
+    expect(service.pending()).toBe(0);
+  });
+
+  it('evento online: prima invia la outbox, poi scarica le modifiche', async () => {
+    await service.enqueue('customers', 'update', { id: 'c1', name: 'Locale' });
+
+    window.dispatchEvent(new Event('online'));
+    (await ottieni('/api/customers/c1')).flush({});
+    // Il pull parte solo dopo l'invio e non trova più c1 in coda: il dato del server si applica.
+    (await ottieni((r) => r.url === '/api/sync/changes')).flush({
+      cursor: 'k',
+      hasMore: false,
+      entities: { customers: [{ id: 'c1', updatedAt: '', version: 1, deleted: false, data: { name: 'Locale', email: null } }] },
+    });
+
+    for (let i = 0; i < 200 && (await clienti()).length === 0; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    expect((await clienti()).map((c) => c.id)).toEqual(['c1']);
+  });
+
+  it('una cancellazione remota non tocca un record creato offline e non ancora inviato', async () => {
+    await db.customers.put({ id: 'c1', tenantId: TENANT, name: 'Nuovo' } as never);
+    await service.enqueue('customers', 'create', { id: 'c1', name: 'Nuovo' });
+
+    const done = service.pullChanges();
+    (await ottieni((r) => r.url === '/api/sync/changes')).flush({
+      cursor: 'k',
+      hasMore: false,
+      entities: { customers: [{ id: 'c1', updatedAt: '', version: 1, deleted: true, data: null }] },
+    });
+
+    expect(await done).toBe(0);
+    expect(await clienti()).toHaveLength(1);
   });
 });

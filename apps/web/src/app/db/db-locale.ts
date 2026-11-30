@@ -1,5 +1,5 @@
 import { InjectionToken } from '@angular/core';
-import Dexie, { Table } from 'dexie';
+import Dexie, { DexieOptions, Table } from 'dexie';
 
 /** Tipo di modifica registrata nella outbox. */
 export type OutboxOperation = 'create' | 'update' | 'delete';
@@ -218,8 +218,8 @@ export class DbLocale extends Dexie {
 
   // Nota: in Dexie si dichiarano solo chiave primaria e indici; i campi non indicizzati
   // (es. OutboxEntry.lastError) si aggiungono senza nuova versione.
-  constructor(name = 'gestionale') {
-    super(name);
+  constructor(name = 'gestionale', options?: DexieOptions) {
+    super(name, options);
     this.version(1).stores({
       outbox: 'id, createdAt, entity',
       customers: 'id, tenantId, updatedAt',

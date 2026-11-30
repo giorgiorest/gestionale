@@ -1,6 +1,6 @@
 # ADR 0028 — PowerSync come motore di sincronizzazione offline
 
-- **Stato**: proposta (da confermare dopo lo spike 1.6)
+- **Stato**: rifiutata (2026-11-30): si tiene Dexie + outbox e si rafforzano con i test offline
 - **Data**: 2026-11-30
 
 ## Contesto
@@ -52,3 +52,7 @@ e conflitti (1.5). È l'opzione di ripiego se lo spike mostra licenza o Tauri pr
 
 Meno codice di sync per entità e letture locali SQL; in cambio un servizio in più da gestire, una
 migrazione del database locale e una dipendenza esterna. Decisione definitiva dopo la 1.6.
+
+## Esito
+
+Il requisito (uso offline e riallineamento al ritorno della rete) è già coperto dal sync attuale. Si evita un servizio in più, la migrazione del database locale e la questione di licenza. Priorità: conflitti (1.5) e test end-to-end offline→online (5.11).
