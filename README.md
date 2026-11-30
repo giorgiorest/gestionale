@@ -410,14 +410,15 @@ Il flusso di un rilascio:
 merge su main ─▶ Release immagini ─┬─ immagini API e web (amd64, arm64)
                                    ├─ approvazione: issue «Rilascio pronto» ─▶ ⏸ commenti /deploy (entro 30 min)
                                    └─ deploy ─▶ installazione e verifica
-
-merge su main ─▶ Pubblica APK ─────── android (APK firmato) ─▶ bucket dei rilasci
-merge su main ─▶ Pubblica desktop ─── windows (installer) ───▶ bucket dei rilasci
+                                                  └─ se riuscito: pubblica-app ─┬─▶ Pubblica APK ──── android (APK firmato) ─▶ bucket dei rilasci
+                                                                                 └─▶ Pubblica desktop ─ windows (installer) ──▶ bucket dei rilasci
 ```
 
-Le due pubblicazioni dell'app sono indipendenti dal rilascio del server: partono quando cambiano
-`apps/web` o `apps/desktop` (con la variabile di repository `BUILD_ANDROID` / `BUILD_DESKTOP` = `true`,
-oppure a mano da Actions) e una build lenta o fallita non ritarda né ferma le immagini e il deploy.
+L'app per Windows e Android si pubblica **dopo un deploy riuscito**, quindi già approvato: il job
+`pubblica-app` di Deploy avvia **Pubblica APK** e **Pubblica desktop** per lo stesso commit installato,
+e l'app nello storage resta allineata al server, anche in un ritorno indietro. Sono esecuzioni
+separate: una build lenta o fallita non rende rosso il deploy. Si possono avviare anche a mano da
+Actions (per la prima pubblicazione o per riprovare).
 
 L'approvazione avviene **nello stesso run**: un'issue ti avvisa (email e notifica) e il deploy parte
 quando commenti `/deploy` (`/annulla` per rifiutare). I *Required reviewers* degli environment, nei
@@ -430,8 +431,8 @@ la richiesta scade e si può sempre lanciare **Deploy** a mano ([ADR 0009](docs/
 | `ci-web.yml` | PR e `main` (web) | build, test, immagine web (amd64 e arm64), `npm audit`, scansione vulnerabilità immagine, elenco licenze |
 | `ci-desktop.yml` | PR (web, desktop); richiamato da Pubblica desktop | installer Windows (artifact `gestionale-desktop-windows`, non ancora firmato) |
 | `android.yml` | PR (web, desktop); richiamato da Pubblica APK | APK Android firmato (artifact `gestionale-android-apk`) |
-| `pubblica-desktop.yml` | `main` (web, desktop) e a mano | installer Windows nel bucket S3 dei rilasci (`releases/windows/`) |
-| `pubblica-apk.yml` | `main` (web, desktop) e a mano | APK Android nel bucket S3 dei rilasci (`releases/android/`) |
+| `pubblica-desktop.yml` | dopo un Deploy riuscito, o a mano | installer Windows per il commit installato nel bucket S3 dei rilasci (`releases/windows/`) |
+| `pubblica-apk.yml` | dopo un Deploy riuscito, o a mano | APK Android per il commit installato nel bucket S3 dei rilasci (`releases/android/`) |
 | `ci-workflows.yml` | PR (workflow, script, hook) | actionlint e shellcheck |
 | `release-images.yml` | ogni push su `main` | immagini su GHCR (`sha-<commit>`, `latest`), approvazione con `/deploy` su un'issue, poi deploy |
 | `deploy.yml` | dal rilascio dopo `/deploy`, o a mano | controlla la macchina, installa un commit via SSH, verifica `/api/health`; a mano anche per tornare a un commit precedente |

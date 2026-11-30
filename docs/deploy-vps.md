@@ -177,8 +177,8 @@ A ogni merge su `main`, **Release immagini**:
 2. apre l'issue **«Rilascio pronto»** e aspetta il tuo **`/deploy`** (vedi passo 5);
 3. dopo `/deploy` esegue **Deploy** per la stessa versione, nello stesso run.
 
-L'app per Windows e Android non fa parte di questo rilascio: la pubblicano nel bucket S3 dei rilasci
-**Pubblica desktop** e **Pubblica APK** ([ADR 0024](decisioni/0024-apk-su-storage-s3.md)).
+L'app per Windows e Android non fa parte di questo rilascio: dopo un **Deploy** riuscito la pubblicano
+nel bucket S3 dei rilasci **Pubblica desktop** e **Pubblica APK** ([ADR 0024](decisioni/0024-apk-su-storage-s3.md)).
 
 **Deploy**:
 

@@ -9,6 +9,9 @@ name: Deploy
 #     serve anche per tornare a un commit precedente;
 #   - da solo alla fine di "Release immagini", solo se la variabile di repository AUTO_DEPLOY = true:
 #     da attivare SOLO con i Required reviewers sull'environment "production".
+# Dopo un deploy riuscito (quindi già approvato) il job "pubblica-app" avvia Pubblica APK e Pubblica
+# desktop per lo stesso commit (ADR 0024): l'app nello storage S3 resta allineata al server installato,
+# anche in un ritorno indietro. Sono esecuzioni separate: una build lenta o fallita non rende rosso il deploy.
 # Guide: docs/deploy-vps.md (VPS), docs/deploy-oracle-cloud.md (Oracle Cloud)
 #
 # Configurazione nell'environment GitHub "production" (Settings → Environments):
@@ -37,6 +40,8 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.version.outputs.sha }}
     environment:
       name: production
       url: https://${{ vars.APP_DOMAIN }}
@@ -181,3 +186,22 @@ jobs:
           echo "::error::L'API non risponde su https://$DOMAIN/api/health"
           ssh server "cd '$APP_DIR' && docker compose ps && docker compose logs --tail=80 api"
           exit 1
+
+  # Solo se il deploy è riuscito. Avvia le due pubblicazioni con workflow_dispatch (l'unico evento che
+  # il GITHUB_TOKEN può far partire) usando il file del ramo principale e costruendo il commit installato.
+  pubblica-app:
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      COMMIT: ${{ needs.deploy.outputs.sha }}
+      BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - name: Avvia la pubblicazione di APK e installer
+        run: |
+          for workflow in pubblica-apk.yml pubblica-desktop.yml; do
+            gh workflow run "$workflow" --repo "$GITHUB_REPOSITORY" --ref "$BRANCH" -f commit="$COMMIT"
+            echo "Avviato $workflow per $COMMIT"
+          done

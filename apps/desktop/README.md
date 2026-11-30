@@ -57,9 +57,10 @@ e dal menu utente (nascosta dentro l'app già installata). La pagina mostra:
 
 Come ci arrivano i pacchetti:
 
-1. quando su `main` cambia `apps/web` o `apps/desktop`, **Pubblica desktop** costruisce gli installer
-   (**CI Desktop**, Windows) e **Pubblica APK** l'APK (**CI Android**, Linux): due workflow
-   indipendenti dal rilascio del server (**Release immagini**);
+1. alla fine di un **Deploy** riuscito (quindi approvato) il job `pubblica-app` avvia **Pubblica
+   desktop**, che costruisce gli installer (**CI Desktop**, Windows), e **Pubblica APK**, che
+   costruisce l'APK (**CI Android**, Linux), per il commit appena installato: due esecuzioni separate,
+   che non rendono rosso il deploy se falliscono;
 2. `.github/scripts/pubblica-rilascio-s3.sh` li carica nel bucket `releases` con nomi fissi
    (`civilbeefy-setup.exe`, `civilbeefy.msi`, `civilbeefy.apk`) in
    `releases/<windows|android>/<commit>/`, e poi scrive `releases/<piattaforma>/latest.json`
@@ -69,8 +70,10 @@ Come ci arrivano i pacchetti:
 
 I pacchetti non sono nell'immagine web: un APK o un installer nuovo si pubblica senza ricostruire le
 immagini, e viceversa. Se manca una piattaforma la pagina offre l'altra; senza nessuna dice che il
-download non è disponibile. I workflow partono su `main` con la variabile di repository
-`BUILD_DESKTOP` / `BUILD_ANDROID` = `true`, oppure a mano da Actions → **Run workflow**.
+download non è disponibile. Per pubblicare la prima volta, o riprovare dopo un errore, avvia i
+workflow a mano da Actions → **Run workflow** (commit vuoto = l'ultimo del ramo scelto). Poiché
+l'app si costruisce dal commit installato, un ritorno indietro del server riporta anche l'app a quella
+versione (la cache per contenuto evita di ricompilare).
 
 Configurazione, nell'environment `production` di GitHub:
 
