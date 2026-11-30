@@ -16,6 +16,13 @@ on:
     paths: ['apps/desktop/**', 'apps/web/**', '.github/workflows/ci-desktop.yml']
   workflow_dispatch:
   workflow_call:
+    inputs:
+      # Commit da costruire (Pubblica APK / Pubblica desktop dopo un deploy). Vuoto = il commit
+      # dell'evento: pull request, avvio a mano o rilascio.
+      ref:
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -34,6 +41,8 @@ jobs:
       # Tauri) dentro apps/web/** o apps/desktop/**. Uno step che scrive lì prima di questo
       # invaliderebbe silenziosamente la garanzia "decide il contenuto, non il commit" di ADR 0004.
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
       - id: cache
         uses: actions/cache@v6
         with:

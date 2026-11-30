@@ -29,7 +29,8 @@ if [ -n "${S3_ENDPOINT:-}" ]; then
   endpoint=(--endpoint-url "$S3_ENDPOINT")
 fi
 
-version=$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)
+# TAURI_CONF: tauri.conf.json del commit pubblicato (il workflow ne fa un checkout a parte).
+version=$(jq -r .version "${TAURI_CONF:-apps/desktop/src-tauri/tauri.conf.json}")
 base="releases/$piattaforma"
 
 trova() { # <modello> [esclusione]: primo file corrispondente nella cartella dell'artifact
