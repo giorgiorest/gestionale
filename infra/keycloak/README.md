@@ -9,7 +9,7 @@ Decisioni e motivazioni: [ADR 0003](../../docs/decisioni/0003-identita-keycloak.
 | `dev/gestionale-users-0.json` | **Solo sviluppo**: utenti demo del tenant demo. Non caricarlo mai in un'installazione reale. |
 | `realm/piattaforma-realm.json` | Realm degli **amministratori della piattaforma** (console `/console`): ruolo `platform-admin`, client `gestionale-console`, password ≥ 14 caratteri e **OTP obbligatoria** (flusso `browser-otp-obbligatoria`). Nessun utente: il primo si crea a mano ([docs/console-piattaforma.md](../../docs/console-piattaforma.md)). |
 | `dev/piattaforma-users-0.json` | **Solo sviluppo**: `admin.piattaforma` / `piattaforma-demo-2026`. |
-| `setup/keycloak-setup.sh` | Allineamento idempotente delle installazioni esistenti (servizio compose `keycloak-setup`, anche in locale): client di servizio della console, ruoli-permesso, client dei ruoli personalizzati e relativi permessi amministrativi fini nel realm `gestionale`. |
+| `setup/keycloak-setup.sh` | Allineamento idempotente delle installazioni esistenti (servizio compose `keycloak-setup`, anche in locale): client di servizio della console, ruoli-permesso, client dei ruoli personalizzati e relativi permessi amministrativi fini, policy delle passkey nel realm `gestionale`. |
 
 ## Avvio in sviluppo
 
@@ -38,6 +38,31 @@ Password per tutti: `demo-password`.
 | `admin.demo` | admin | tutto |
 | `operatore.demo` | operator | consultare e modificare i clienti, usare l'assistente |
 | `lettore.demo` | viewer | consultare i clienti |
+
+## Passkey facoltativa (ADR 0026)
+
+Nel realm `gestionale` i dipendenti possono accedere con una **passkey** (WebAuthn) invece della
+password, che resta sempre valida e non viene mai imposta:
+
+- configurazione: policy *WebAuthn Passwordless* con passkey attive, verifica utente `required`,
+  credenziale resident, RP ID vuoto (= dominio pubblico di Keycloak); è nel realm
+  (`webAuthnPolicyPasswordless*`) **e** in `setup/keycloak-setup.sh` (installazioni esistenti);
+- accesso: il flusso browser è quello di default; la pagina di accesso propone le passkey nel campo
+  utente (*conditional UI*) e mostra «Accedi con Passkey» (tema `gestionale`, nessuna modifica);
+- registrazione volontaria: console account → *Sicurezza dell'utente → Impostazioni di accesso →
+  Senza password → Passkey* (`<server>/account/account-security/signing-in`); nell'app, profilo →
+  «Aggiungi una passkey». Nessuna azione richiesta all'utente;
+- il realm `piattaforma` non cambia: password + OTP obbligatoria;
+- l'RP ID è il dominio di Keycloak: **non cambiare dominio** dopo che gli utenti hanno registrato le
+  passkey (resterebbe la password); in sviluppo vale `localhost`;
+- `keycloak-setup.sh` applica la policy solo se ha il `PLATFORM_KEYCLOAK_CLIENT_SECRET` nel `.env` e un
+  `KEYCLOAK_ADMIN` valido (come per il resto dello script: altrimenti esce con un avviso);
+- rimuovere le passkey di un utente: console di Keycloak → *Users → Credentials*.
+
+**Da provare a mano** (non verificabile senza dispositivi): accesso con passkey nell'app Windows
+(WebView2 con Windows Hello) e nell'APK Android (WebView di sistema: potrebbe non supportarle; la
+password resta). Passi: aprire l'app, profilo → «Aggiungi una passkey», registrare, uscire, accedere con
+«Accedi con Passkey».
 
 ## Contratto con l'applicazione
 

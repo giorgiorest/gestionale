@@ -55,4 +55,25 @@ class RealmPermessiTest {
         assertThat(client.path("directAccessGrantsEnabled").asBoolean(true)).isFalse();
         assertThat(client.path("serviceAccountsEnabled").asBoolean(true)).isFalse();
     }
+
+    /** Passkey facoltativa (voce 5.14): attiva per i dipendenti, senza cambiare il flusso di accesso; gli amministratori restano su password + OTP. */
+    @Test
+    void passkeyIsEnabledForEmployeesButNeverRequiredAndNotForPlatformAdmins() throws Exception {
+        JsonNode employees = realm();
+        JsonNode admins = new ObjectMapper()
+                .readTree(Files.readString(Path.of("../../infra/keycloak/realm/piattaforma-realm.json")));
+
+        assertThat(employees.path("webAuthnPolicyPasswordlessPasskeysEnabled").asBoolean()).isTrue();
+        assertThat(employees.path("webAuthnPolicyPasswordlessUserVerificationRequirement").asText()).isEqualTo("required");
+        assertThat(employees.path("webAuthnPolicyPasswordlessRpId").asText("")).isEmpty();
+        assertThat(employees.path("webAuthnPolicyPasswordlessResidentKey").asText()).isEqualTo("required");
+        assertThat(employees.has("browserFlow")).isFalse();
+        // L'installazione esistente riceve gli stessi valori dallo script di setup.
+        String script = Files.readString(Path.of("../../infra/keycloak/setup/keycloak-setup.sh"));
+        assertThat(script).contains("\"webAuthnPolicyPasswordlessPasskeysEnabled\": true",
+                "\"webAuthnPolicyPasswordlessUserVerificationRequirement\": \"required\"",
+                "\"webAuthnPolicyPasswordlessResidentKey\": \"required\"");
+        assertThat(admins.path("webAuthnPolicyPasswordlessPasskeysEnabled").asBoolean()).isFalse();
+        assertThat(admins.path("browserFlow").asText()).isEqualTo("browser-otp-obbligatoria");
+    }
 }

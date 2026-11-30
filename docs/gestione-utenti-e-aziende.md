@@ -61,6 +61,7 @@ assegna da solo). A mano, nella console di Keycloak:
 | Chi ha fatto accesso e quando | *Events → User events* (conservati 90 giorni) |
 | Disconnettere un utente subito | *Users →* utente *→ Sessions → Sign out* |
 | Autenticazione a due fattori | *Details → Required user actions → Configure OTP* (app come Google Authenticator) |
+| Accesso con passkey (facoltativo) | l'utente la aggiunge da solo: nell'app *Profilo → Aggiungi una passkey* (o console account → *Sicurezza dell'utente*); la password resta valida. Dispositivo perso: *Users →* utente *→ Credentials →* elimina la passkey ([ADR 0026](decisioni/0026-passkey-facoltativa.md)) |
 
 ## Ruoli personalizzati di un'azienda
 

@@ -85,6 +85,16 @@ export class AutenticazioneService {
     return `${this.appConfig.config.auth.authority.replace(/\/$/, '')}/account`;
   }
 
+  /**
+   * Pagina «Accesso e sicurezza» dell'account, dove l'utente aggiunge una passkey (facoltativa, voce 5.14):
+   * le chiavi pubbliche restano nel provider, le private sul dispositivo dell'utente.
+   * Percorso della console account di Keycloak (route senza `#`), verificato sulla 26.8.2: se cambia
+   * con un aggiornamento di Keycloak, va corretto solo qui.
+   */
+  passkeyUrl(): string {
+    return `${this.accountUrl()}/account-security/signing-in`;
+  }
+
   private requireManager(): UserManager {
     if (!this.manager) {
       throw new Error('AuthService non inizializzato');

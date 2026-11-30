@@ -208,6 +208,7 @@ Dettagli e motivazioni (anche per la rivendita): [ADR 0003](decisioni/0003-ident
   e permessi.
 - Accesso a una funzione = **ruolo** dell'utente (permesso) **e** **piano** del tenant (entitlement).
 - L'attributo `tenant_id` lo modificano solo gli amministratori di Keycloak.
+- Passkey facoltativa (ADR 0026): nel realm `gestionale` accesso con passkey (WebAuthn, conditional UI) accanto alla password, registrazione volontaria dalla console account (link «Aggiungi una passkey» nel profilo); il realm `piattaforma` resta password + OTP. Nessun cambiamento all'API.
 
 ## Console di piattaforma
 

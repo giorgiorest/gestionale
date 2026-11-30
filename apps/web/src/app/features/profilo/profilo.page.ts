@@ -51,6 +51,9 @@ import { PERMISSION_LABELS, ProfiloService, ROLE_LABELS } from '../../core/profi
                 <button mat-button (click)="changeServer()">Cambia server</button>
               }
               <a mat-button [href]="auth.accountUrl()" target="_blank" rel="noopener">Account e password</a>
+              <a mat-button data-testid="add-passkey" [href]="auth.passkeyUrl()" target="_blank" rel="noopener">
+                Aggiungi una passkey
+              </a>
               <button mat-flat-button (click)="logout.logout()">Esci</button>
             </mat-card-actions>
           </mat-card>
