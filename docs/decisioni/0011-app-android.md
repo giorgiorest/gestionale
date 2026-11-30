@@ -43,12 +43,10 @@ stessi permessi (`capabilities/`), stesso punto di ingresso Rust.
    produrre un APK non firmato. Identificatore dell'app invariato (`it.gestionale.desktop`):
    cambiarlo creerebbe un'app diversa agli occhi di Android e del desktop.
 7. **CI e distribuzione**: `.github/workflows/android.yml` (runner Linux) produce l'APK come
-   artifact sulle pull request; su `main` lo richiama *Release immagini*, che lo include
-   nell'**immagine web dello stesso commit** insieme agli installer Windows. Gli utenti lo
-   scaricano dalla pagina `/app-desktop` del server della loro azienda, come il setup Windows:
-   versione dell'app e del server restano allineate, anche nei ritorni indietro.
-   L'APK è **facoltativo** in `desktop.json`: se la build Android fallisce la pagina mostra solo
-   Windows, invece di sparire del tutto.
+   artifact sulle pull request; su `main` lo richiama *Release immagini*. ~~Lo include nell'immagine web~~: dall'ADR 0024 l'APK sta nello storage S3 e
+   lo serve un URL firmato dall'API; gli utenti lo scaricano comunque dalla pagina `/app-desktop`.
+   L'APK è **facoltativo**: se la build Android fallisce o non c'è alcun APK pubblicato la pagina
+   mostra solo Windows, invece di sparire del tutto.
 
 ## Conseguenze
 
@@ -68,8 +66,8 @@ stessi permessi (`capabilities/`), stesso punto di ingresso Rust.
   `tauri.conf.json`: va aumentato a ogni rilascio. `tauri-plugin-updater` non supporta Android,
   quindi non basta estendere quanto previsto per il desktop; tracciato nella issue
   [#32](https://github.com/giorgiorest/gestionale/issues/32).
-- nginx deve servire l'APK come `application/vnd.android.package-archive`: con il tipo generico
-  Android scarica il file ma non propone di installarlo.
+- L'APK deve avere il tipo `application/vnd.android.package-archive`: con il tipo generico Android
+  scarica il file ma non propone di installarlo. Dall'ADR 0024 lo imposta il caricamento su S3.
 - `minSdk` 24 (Android 7): sotto, la WebView di sistema è troppo vecchia.
 - iOS resta fuori: richiede un Mac e un account sviluppatore Apple.
 

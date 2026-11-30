@@ -19,7 +19,7 @@ import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.sli
  *   dominio          clienti, fornitori, risorse, commesse, assegnazioni, lavorazioni,
  *                    rapportini, riepilogoore, costimanodopera
  *        ↓
- *   trasversali      notifiche, allegati, ia, osservabilita
+ *   trasversali      notifiche, allegati, ia, osservabilita, rilasci
  *        ↓
  *   sicurezza        accesso, licenze
  *        ↓
@@ -59,7 +59,8 @@ class ArchitetturaModulareTest {
                     "it.gestionale.api.costimanodopera..")
             .layer(TRASVERSALI).definedBy(
                     "it.gestionale.api.notifiche..", "it.gestionale.api.allegati..",
-                    "it.gestionale.api.ia..", "it.gestionale.api.osservabilita..")
+                    "it.gestionale.api.ia..", "it.gestionale.api.osservabilita..",
+                    "it.gestionale.api.rilasci..")
             .layer(SICUREZZA).definedBy("it.gestionale.api.accesso..", "it.gestionale.api.licenze..")
             .layer(FONDAMENTA).definedBy("it.gestionale.api.tenant..", "it.gestionale.api.condiviso..")
             .whereLayer(ORCHESTRAZIONE).mayNotBeAccessedByAnyLayer()

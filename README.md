@@ -243,7 +243,7 @@ npm run tauri -- android build --apk # APK firmato (serve key.properties, vedi s
 
 I comandi Android richiedono l'SDK Android con un NDK (`ANDROID_HOME`, `NDK_HOME`) e i target
 Rust `aarch64-linux-android` e simili; l'APK già pronto si scarica dalla pagina `/app-desktop`
-di un server installato, oppure da GitHub → Actions → **Release immagini** (o **CI Android** per
+di un server installato (arriva dallo storage S3 dei rilasci, ADR 0024), oppure da GitHub → Actions → **Release immagini** (o **CI Android** per
 una PR) → artifact `gestionale-android-apk`.
 
 L'installer è unico per tutti i clienti: al primo avvio chiede l'indirizzo del server.
@@ -401,12 +401,13 @@ echo '{"source":"startup"}' | .claude/hooks/session-start.sh   # prova a mano
 - `ci-desktop.yml`: installer Windows dell'app desktop sulle pull request (artifact `gestionale-desktop-windows`,
   non ancora firmato); su `main` lo richiama `release-images.yml`.
 - `android.yml`: APK Android firmato sulle pull request (artifact `gestionale-android-apk`);
-  su `main` lo richiama `release-images.yml`, che lo mette nell'immagine web.
+  su `main` lo richiama `release-images.yml`, il cui job `apk-s3` lo carica nel bucket S3 dei rilasci
+  (non è nell'immagine web: lo scarica la pagina `/app-desktop` con un URL firmato dall'API).
 Il flusso di un rilascio:
 
 ```
 merge su main ─▶ Release immagini ─┬─ desktop (installer Windows)
-                                   ├─ android (APK firmato)
+                                   ├─ android (APK firmato) ─▶ apk-s3 (bucket dei rilasci)
                                    ├─ immagini API e web (amd64, arm64; la web contiene i pacchetti)
                                    ├─ approvazione: issue «Rilascio pronto» ─▶ ⏸ commenti /deploy (entro 30 min)
                                    └─ deploy ─▶ installazione e verifica

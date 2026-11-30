@@ -1,0 +1,75 @@
+package it.gestionale.api.rilasci;
+
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Instant;
+import java.util.Optional;
+
+import it.gestionale.api.accesso.SicurezzaProperties;
+import it.gestionale.api.configurazione.CorsProperties;
+import it.gestionale.api.configurazione.SicurezzaConfig;
+import it.gestionale.api.tenant.AccessoTenantService;
+import it.gestionale.api.tenant.TenantProperties;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+/** Il download dell'APK è pubblico (senza token), ma solo per un manifest valido. */
+@WebMvcTest(RilascioController.class)
+@Import(SicurezzaConfig.class)
+@EnableConfigurationProperties({TenantProperties.class, SicurezzaProperties.class, CorsProperties.class})
+class RilascioControllerTest {
+
+    private static final Instant DATA = Instant.parse("2026-11-30T10:00:00Z");
+
+    @Autowired
+    MockMvc mvc;
+
+    @MockitoBean
+    JwtDecoder jwtDecoder;
+
+    @MockitoBean
+    AccessoTenantService tenantAccess;
+
+    @MockitoBean
+    ArchivioRilasci archivio;
+
+    @Test
+    void restituisceUrlFirmatoEMetadatiSenzaToken() throws Exception {
+        when(archivio.manifestAndroid()).thenReturn(Optional.of(
+                new RilascioAndroidDto.Manifest("0.1.0", "abc", DATA, "civilbeefy-abc.apk", 7_340_032, "cc".repeat(32))));
+        when(archivio.urlApk("civilbeefy-abc.apk")).thenReturn(
+                new ArchivioRilasci.UrlFirmato("https://s3.example/releases/android/civilbeefy-abc.apk?X-Amz-Signature=x", DATA));
+
+        mvc.perform(get("/api/releases/android"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value("0.1.0"))
+                .andExpect(jsonPath("$.size").value(7_340_032))
+                .andExpect(jsonPath("$.sha256").value("cc".repeat(32)))
+                .andExpect(jsonPath("$.url").value(
+                        "https://s3.example/releases/android/civilbeefy-abc.apk?X-Amz-Signature=x"));
+    }
+
+    @Test
+    void senzaRilascioPubblicatoRispondeNotFound() throws Exception {
+        when(archivio.manifestAndroid()).thenReturn(Optional.empty());
+
+        mvc.perform(get("/api/releases/android")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void ignoraUnManifestConUnNomeFileCheNonESoloUnApk() throws Exception {
+        when(archivio.manifestAndroid()).thenReturn(Optional.of(
+                new RilascioAndroidDto.Manifest("0.1.0", "abc", DATA, "../allegati/segreto.pdf", 1, "dd".repeat(32))));
+
+        mvc.perform(get("/api/releases/android")).andExpect(status().isNotFound());
+    }
+}

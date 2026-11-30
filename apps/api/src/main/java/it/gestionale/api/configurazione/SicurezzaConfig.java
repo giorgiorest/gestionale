@@ -80,7 +80,7 @@ public class SicurezzaConfig {
                 // irraggiungibile da Internet perché non instradato da Caddy fuori dalla rete
                 // amministrativa (vedi Caddyfile, stesso ADMIN_ALLOWED_IPS di console/piattaforma).
                 .requestMatchers(HttpMethod.GET, "/api/health", "/actuator/health", "/actuator/info",
-                        "/actuator/prometheus").permitAll()
+                        "/actuator/prometheus", "/api/releases/android").permitAll()
                 .anyRequest().authenticated())
             .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)))
             .addFilterAfter(new TenantFilter(tenancyProperties, tenantAccess), BearerTokenAuthenticationFilter.class)

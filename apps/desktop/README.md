@@ -58,20 +58,36 @@ e dal menu utente (nascosta dentro l'app già installata). La pagina mostra:
 Come ci arrivano i pacchetti:
 
 1. a ogni merge su `main` il workflow **Release immagini** richiama **CI Desktop** (Windows) e
-   **CI Android** (Linux);
+   **CI Android** (Linux, l'APK segue una strada propria: vedi «APK Android su S3» sotto);
 2. `infra/docker/web/prepare-desktop-downloads.sh` copia i pacchetti in `apps/web/public/downloads/`
-   come `civilbeefy-setup.exe`, `civilbeefy.msi` e `civilbeefy.apk`, con `desktop.json` (versione,
+   come `civilbeefy-setup.exe` e `civilbeefy.msi`, con `desktop.json` (versione,
    commit, data, dimensioni, SHA-256);
 3. finiscono nell'**immagine web** dello stesso commit: con **Deploy** ogni server offre l'app della
    propria versione, e un ritorno indietro riporta anche i pacchetti precedenti.
 
 Se la build desktop fallisce le immagini escono comunque, senza pacchetti: la pagina dice che il
-download non è disponibile. Se fallisce la sola build Android la pagina esce con il solo Windows.
+download non è disponibile. Se manca l'APK la pagina offre il solo Windows.
 Per provarla in locale basta mettere dei file in `apps/web/public/downloads/` (cartella ignorata
-da git) con lo script sopra, che accetta la cartella dell'APK come quarto argomento (facoltativo).
+da git) con lo script sopra.
 
-> L'APK è servito da nginx con il tipo `application/vnd.android.package-archive`: senza quello
-> Android non riconosce il file scaricato come app da installare.
+### APK Android su S3 ([ADR 0024](../../docs/decisioni/0024-apk-su-storage-s3.md))
+
+L'APK non sta nell'immagine web. Il job `apk-s3` di **Release immagini** (solo `main`, environment
+`production`) lo carica nel bucket `releases` come `releases/android/civilbeefy-<commit>.apk` e poi
+scrive `releases/android/latest.json`. La pagina `/app-desktop` chiede all'API
+`GET /api/releases/android` i dati e, al clic, un URL firmato di 10 minuti.
+
+Configurazione, nell'environment `production` di GitHub:
+
+| Tipo | Nome | Note |
+|------|------|------|
+| secret | `S3_RELEASES_BUCKET` | nome del bucket dei rilasci |
+| secret | `S3_RELEASES_ACCESS_KEY`, `S3_RELEASES_SECRET_KEY` | chiave **solo di quel bucket**, Object Read & Write |
+| variabili | `S3_ENDPOINT`, `S3_REGION` | le stesse degli allegati |
+
+Il server riceve `S3_RELEASES_BUCKET` dal workflow **Prepara server** e legge il bucket con le
+chiavi `S3_*` già in uso: il loro token deve includere anche il bucket `releases`. Per ripristinare
+una versione precedente basta riscrivere `latest.json` con i dati di un vecchio `civilbeefy-<commit>.apk`.
 
 ## Scaricare l'MSI dalla CI (senza installare nulla)
 
@@ -189,8 +205,8 @@ Il workflow **CI Android** (`.github/workflows/android.yml`) gira sulle pull req
 gh run download --repo giorgiorest/gestionale --name gestionale-android-apk
 ```
 
-Gli utenti però non passano da qui: scaricano l'APK dalla pagina `/app-desktop` del loro server,
-come gli installer Windows (sezione «Distribuire l'app agli utenti»).
+Gli utenti però non passano da qui: scaricano l'APK dalla pagina `/app-desktop` del loro server
+(sezione «Distribuire l'app agli utenti»); l'APK arriva dal bucket S3 dei rilasci.
 
 ### Chiave di firma (una volta sola)
 

@@ -43,7 +43,8 @@ Lo stato del dominio e il lavoro da fare, diviso in pull request: [roadmap.md](r
   - **Desktop**: la stessa build incapsulata da **Tauri 2** (`apps/desktop`), installer Windows.
   - **Android**: la stessa build e lo stesso progetto Tauri, pacchettizzati come APK firmato
     ([ADR 0011](decisioni/0011-app-android.md)) e distribuito dalla pagina `/app-desktop` del
-    server, come gli installer Windows. Desktop e Android condividono il modo di riconoscersi
+    server; l'APK sta nello storage S3 dei rilasci e lo serve un URL firmato dall'API
+    ([ADR 0024](decisioni/0024-apk-su-storage-s3.md)), gli installer Windows nell'immagine web. Desktop e Android condividono il modo di riconoscersi
     (`isPackagedDesktopApp()`), la scelta del server al primo avvio e il client OIDC
     `gestionale-desktop`. iOS non è previsto.
 - Il frontend nasconde la UI non inclusa nel piano (`*appHasFeature`, `featureGuard`) o non
