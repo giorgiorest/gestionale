@@ -341,6 +341,25 @@ gh secret set APPLE_API_ISSUER            # Issuer ID
 gh secret set APPLE_API_KEY_BASE64 < <(base64 -i AuthKey_XXXXXXXXXX.p8)
 ```
 
+### Provare l'app gratis con Sideloadly (senza account a pagamento)
+
+Per provare l'app sul **proprio** iPhone con un Apple ID gratuito: la build la fa GitHub, la firma
+e l'installazione le fa Sideloadly dal computer. Limiti di Apple: l'app **scade dopo 7 giorni**
+(si reinstalla), al massimo 3 app per Apple ID, solo per il tuo telefono. Non è una distribuzione.
+
+1. *Actions → iOS IPA non firmato → Run workflow*. A fine esecuzione scarica l'artifact
+   `civilbeefy-ios-senza-firma` (zip con dentro `civilbeefy-ios-senza-firma.ipa`) e scompattalo.
+2. Sul computer (Windows o Mac) installa **iTunes** e **iCloud** dal sito di Apple (su Windows non quelli
+   del Microsoft Store) e **Sideloadly** da sideloadly.io.
+3. Collega l'iPhone con il cavo, sbloccalo e tocca *Autorizza* se te lo chiede.
+4. In Sideloadly scegli l'iPhone, trascina l'IPA, inserisci il tuo Apple ID e premi *Start*.
+5. Sull'iPhone: *Impostazioni → Generali → VPN e gestione dispositivo* → tocca il tuo Apple ID → *Autorizza*.
+   Su iOS 16 o successivi serve anche *Impostazioni → Privacy e sicurezza → Modalità sviluppatore* → attiva e riavvia.
+6. Apri l'app: al primo avvio chiede l'indirizzo del server.
+
+Dopo 7 giorni l'app smette di aprirsi: ripeti il punto 4 (i dati dell'app si mantengono se reinstalli sopra).
+Consiglio: un Apple ID dedicato alle prove, perché Sideloadly vi invia le credenziali ad Apple.
+
 ### Costruire e caricare
 
 *Actions → iOS TestFlight → Run workflow*. Dopo qualche minuto (più il tempo di elaborazione di Apple)
