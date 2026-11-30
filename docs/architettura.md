@@ -129,8 +129,13 @@ Dettagli: [ADR 0004](decisioni/0004-app-desktop.md) e `apps/desktop/README.md`.
   locale (oggi `daily_report_materials`, in attesa della UI del rapportino da telefono, voce 3.3)
   viene ignorata con un log, senza bloccare le altre. Un id ancora in `pendingByEntity()` (una
   modifica locale non ancora inviata) non viene toccato. Parte al login (`ShellComponent`), ogni
-  due minuti a schermo visibile e al ritorno della connessione, insieme a `flush()`. L'indicatore
-  «modifiche non inviate» nella barra superiore mostra `SincronizzazioneService.pending()`.
+  due minuti a schermo visibile, al ritorno della connessione e al ritorno dell'app in primo piano
+  (nelle WebView di Android e iOS l'evento `online` non è affidabile), sempre dopo `flush()`.
+  Un `401` durante l'invio fa rinnovare il token con `AutenticazioneService.rinnova()` e ripete la
+  richiesta: dopo un lungo periodo offline il rinnovo automatico di oidc-client-ts non si riarma da
+  solo. L'indicatore «modifiche non inviate» nella barra superiore mostra
+  `SincronizzazioneService.pending()` ed è un pulsante: riprova l'invio e mostra
+  `esitoInvio()` (sessione scaduta, server non raggiungibile, modifica rifiutata dal server).
 - **Conflitti**: con 50 utenti che modificano soprattutto la propria parte, i conflitti sono
   rari. Senza `If-Match` vale *last-write-wins* per record. Con `If-Match: "<version>"` (ADR 0029,
   attivo sui rapportini) una scrittura da una versione superata riceve `409` con lo stato del server

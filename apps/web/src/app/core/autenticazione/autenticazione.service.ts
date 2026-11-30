@@ -69,6 +69,24 @@ export class AutenticazioneService {
     await this.requireManager().signoutRedirect();
   }
 
+  /**
+   * Rinnova il token con il refresh token. Serve alla sincronizzazione: dopo un periodo offline il
+   * rinnovo automatico può essere fallito (rete assente) e non si riarma da solo al ritorno della
+   * rete, quindi le richieste partirebbero senza token o con uno scaduto (401) per sempre.
+   * Restituisce `true` se alla fine c'è una sessione valida.
+   */
+  async rinnova(): Promise<boolean> {
+    try {
+      const user = await this.manager?.signinSilent();
+      if (user) {
+        this.user.set(user);
+      }
+    } catch {
+      // Rete assente o refresh token scaduto: si resta con quello che c'è.
+    }
+    return this.isAuthenticated();
+  }
+
   /** Proprietario dei dati locali (`tenant_id:sub`), letto dal token senza chiamare il server. */
   ownerKey(): string | null {
     const token = this.accessToken();

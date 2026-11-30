@@ -7,6 +7,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
 import { MatMenuModule } from '@angular/material/menu';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -95,16 +96,17 @@ const NAV: NavItem[] = [
         </button>
       }
       @if (sync.pending() > 0) {
-        <span
+        <button
+          type="button"
           class="pending-changes"
-          matTooltip="Modifiche non ancora inviate al server"
-          role="status"
-          [attr.aria-label]="sync.pending() + ' modifiche non ancora inviate al server'"
+          matTooltip="Modifiche non ancora inviate al server: tocca per riprovare"
+          [attr.aria-label]="sync.pending() + ' modifiche non ancora inviate al server, tocca per riprovare'"
           data-testid="pending-changes"
+          (click)="riprovaInvio()"
         >
           <mat-icon aria-hidden="true">cloud_off</mat-icon>
           {{ sync.pending() }}
-        </span>
+        </button>
       }
       <app-selettore-tema />
       <app-notification-bell />
@@ -202,6 +204,10 @@ const NAV: NavItem[] = [
       margin-right: 8px;
     }
     .pending-changes {
+      background: none;
+      border: 0;
+      cursor: pointer;
+      padding: 4px;
       display: flex;
       align-items: center;
       gap: 4px;
@@ -269,6 +275,7 @@ export class ShellComponent {
   readonly notifications = inject(NotificheService);
   readonly sync = inject(SincronizzazioneService);
   private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
   private readonly entitlements = inject(AbilitazioniService);
   private readonly attachments = inject(AllegatiService);
 
@@ -289,6 +296,16 @@ export class ShellComponent {
 
   readonly displayName = computed(() => this.profile.me()?.name ?? this.profile.me()?.username ?? '');
   readonly roles = computed(() => (this.profile.me()?.roles ?? []).map((r) => ROLE_LABELS[r] ?? r).join(', '));
+
+  /** Riprova subito l'invio e dice com'è andata: sui telefoni non c'è un tooltip da leggere. */
+  async riprovaInvio(): Promise<void> {
+    const inviate = await this.sync.flush();
+    await this.sync.pullChanges();
+    const messaggio =
+      this.sync.esitoInvio() ??
+      (this.sync.pending() === 0 ? 'Tutto sincronizzato' : `Inviate ${inviate} modifiche, altre sono in attesa`);
+    this.snackBar.open(messaggio, 'OK', { duration: 8000 });
+  }
 
   openConflicts(): void {
     this.dialog.open(ConflittiDialog, { width: '640px', maxWidth: '95vw' });

@@ -1,8 +1,9 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { DestroyRef, Injectable, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, Injector, inject, signal } from '@angular/core';
 import { Table } from 'dexie';
 import { firstValueFrom } from 'rxjs';
 import { API_URL } from '../api/api-url';
+import { AutenticazioneService } from '../autenticazione/autenticazione.service';
 import { ProfiloService } from '../profilo/profilo.service';
 import { LOCAL_DB, DbLocale, OutboxEntry, OutboxOperation } from '../../db/db-locale';
 import { uuidv7 } from '../../shared/uuid';
@@ -87,6 +88,7 @@ export class SincronizzazioneService {
   private readonly http = inject(HttpClient);
   private readonly apiUrl = inject(API_URL);
   private readonly profile = inject(ProfiloService);
+  private readonly injector = inject(Injector);
 
   private enqueueTail: Promise<void> = Promise.resolve();
   private flushing: Promise<number> | null = null;
@@ -97,14 +99,31 @@ export class SincronizzazioneService {
   readonly pending = signal(0);
   /** Voci rifiutate dal server perché il record è cambiato: aspettano la scelta dell'utente (ADR 0029). */
   readonly conflicts = signal(0);
+  /**
+   * Perché l'ultimo invio non è andato a buon fine (testo per l'utente), oppure `null`: sessione
+   * scaduta, server non raggiungibile o modifica rifiutata dal server. Senza questo «1 da
+   * sincronizzare» non dice mai cosa lo blocca.
+   */
+  readonly esitoInvio = signal<string | null>(null);
 
   constructor() {
     if (typeof window !== 'undefined') {
       // Prima si inviano le modifiche locali, poi si scaricano quelle remote: così il pull non
       // salta più i record appena inviati e vede il loro stato definitivo.
       const onOnline = () => void this.flush().then(() => this.pullChanges());
+      // Nelle WebView di Android e iOS «online» non arriva sempre (o arriva prima che la rete sia
+      // usabile): al ritorno in primo piano si riprova comunque.
+      const onVisible = () => {
+        if (document.visibilityState === 'visible') {
+          onOnline();
+        }
+      };
       window.addEventListener('online', onOnline);
-      inject(DestroyRef).onDestroy(() => window.removeEventListener('online', onOnline));
+      document.addEventListener('visibilitychange', onVisible);
+      inject(DestroyRef).onDestroy(() => {
+        window.removeEventListener('online', onOnline);
+        document.removeEventListener('visibilitychange', onVisible);
+      });
     }
   }
 
@@ -195,10 +214,12 @@ export class SincronizzazioneService {
     if (this.pullTimer) {
       return;
     }
-    void this.pullChanges();
+    void this.flush().then(() => this.pullChanges());
+    // Anche l'invio si ritenta a ogni giro: una modifica ferma per un errore momentaneo (rete
+    // instabile, token da rinnovare) non resta «da sincronizzare» finché non si ricarica una pagina.
     this.pullTimer = setInterval(() => {
       if (document.visibilityState === 'visible') {
-        void this.pullChanges();
+        void this.flush().then(() => this.pullChanges());
       }
     }, PULL_INTERVAL_MS);
   }
@@ -282,6 +303,8 @@ export class SincronizzazioneService {
 
   private async doFlush(): Promise<number> {
     let sent = 0;
+    let rinnovoTentato = false;
+    let esito: string | null = null;
     const entries = await this.db.outbox.orderBy('createdAt').toArray();
     // Un record in conflitto blocca le sue modifiche successive: l'utente deve prima scegliere.
     const key = (e: OutboxEntry) => `${e.entity}/${(e.payload as OutboxPayload).id}`;
@@ -296,7 +319,23 @@ export class SincronizzazioneService {
         continue;
       }
       try {
-        const response = await this.send(entry);
+        let response: unknown;
+        try {
+          response = await this.send(entry);
+        } catch (error) {
+          // 401: token mancante o scaduto. Si prova a rinnovarlo una volta per invio e si ripete
+          // la richiesta; se il rinnovo non riesce l'errore segue la strada di sempre.
+          if (!rinnovoTentato && error instanceof HttpErrorResponse && error.status === 401) {
+            rinnovoTentato = true;
+            if (await this.injector.get(AutenticazioneService).rinnova()) {
+              response = await this.send(entry);
+            } else {
+              throw error;
+            }
+          } else {
+            throw error;
+          }
+        }
         await this.db.outbox.delete(entry.id);
         await this.alignVersions(entry, response);
         sent++;
@@ -317,10 +356,13 @@ export class SincronizzazioneService {
           lastError: retryLater ? entry.lastError : describe(error),
         });
         if (retryLater) {
+          esito = esitoTransitorio(error);
           break;
         }
+        esito ??= `Modifica rifiutata dal server (${entry.entity}): ${describe(error)}`;
       }
     }
+    this.esitoInvio.set(esito);
     await this.refreshPending();
     return sent;
   }
@@ -371,6 +413,12 @@ function isTransient(error: unknown): boolean {
     return true;
   }
   return error.status === 0 || error.status >= 500 || [401, 408, 429].includes(error.status);
+}
+
+function esitoTransitorio(error: unknown): string {
+  return error instanceof HttpErrorResponse && error.status === 401
+    ? 'Sessione scaduta: esci e accedi di nuovo per inviare le modifiche'
+    : 'Server non raggiungibile: le modifiche restano in coda e si riprova da soli';
 }
 
 function describe(error: unknown): string {
