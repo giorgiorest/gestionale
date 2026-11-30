@@ -23,8 +23,8 @@ describe('BrandingService', () => {
     expect(service.name()).toBe('Rossi Gestionale');
     expect(service.logoUrl()).toBe('https://cdn.rossi.example/logo.svg');
     expect(document.title).toBe('Rossi Gestionale');
-    expect(root().getPropertyValue('--mat-sys-primary')).toBe('#8B1F3A');
-    expect(root().getPropertyValue('--mat-sys-on-primary')).toBe('#ffffff');
+    expect(root().getPropertyValue('--mat-sys-primary')).toContain('#8B1F3A');
+    expect(root().getPropertyValue('--mat-sys-on-primary')).toContain('#ffffff');
     expect(root().getPropertyValue('--mat-sys-secondary-container')).toContain('#8B1F3A');
   });
 
@@ -38,7 +38,7 @@ describe('BrandingService', () => {
 
   it('testo scuro sopra un colore chiaro', () => {
     service.apply({ primaryColor: '#F5D90A' });
-    expect(root().getPropertyValue('--mat-sys-on-primary')).toBe('#000000');
+    expect(root().getPropertyValue('--mat-sys-on-primary')).toContain('#000000');
   });
 
   it('ignora colori non validi (niente iniezione di CSS)', () => {

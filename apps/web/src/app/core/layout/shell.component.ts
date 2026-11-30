@@ -16,6 +16,8 @@ import { AutenticazioneService } from '../autenticazione/autenticazione.service'
 import { LogoutService } from '../autenticazione/logout.service';
 import { isPackagedDesktopApp } from '../platform';
 import { BrandingService } from '../branding/branding.service';
+import { LogoComponent } from '../branding/logo.component';
+import { SelettoreTemaComponent } from '../tema/selettore-tema.component';
 import { AbilitazioniService } from '../abilitazioni/abilitazioni.service';
 import { CampanellaNotificheComponent } from '../notifiche/campanella-notifiche.component';
 import { NotificheService } from '../notifiche/notifiche.service';
@@ -62,6 +64,8 @@ const NAV: NavItem[] = [
     MatToolbarModule,
     MatTooltipModule,
     CampanellaNotificheComponent,
+    LogoComponent,
+    SelettoreTemaComponent,
   ],
   template: `
     <mat-toolbar class="topbar">
@@ -69,8 +73,7 @@ const NAV: NavItem[] = [
         <button mat-icon-button (click)="drawer.toggle()" aria-label="Menu"><mat-icon>menu</mat-icon></button>
       }
       <a routerLink="/" class="brand">
-        <img [src]="branding.logoUrl()" alt="" class="logo" />
-        <span class="name">{{ branding.name() }}</span>
+        <app-logo />
       </a>
       <span class="spacer"></span>
       @if (profile.me()?.tenant; as tenant) {
@@ -88,6 +91,7 @@ const NAV: NavItem[] = [
           {{ sync.pending() }}
         </span>
       }
+      <app-selettore-tema />
       <app-notification-bell />
       <button mat-button [matMenuTriggerFor]="userMenu" class="user" data-testid="user-menu">
         <mat-icon>account_circle</mat-icon>
@@ -174,13 +178,6 @@ const NAV: NavItem[] = [
       color: inherit;
       text-decoration: none;
     }
-    .logo {
-      height: 36px;
-      width: auto;
-    }
-    .name {
-      font: var(--mat-sys-title-large);
-    }
     .spacer {
       flex: 1;
     }
@@ -237,6 +234,9 @@ const NAV: NavItem[] = [
       line-height: 16px;
     }
     @media (max-width: 700px) {
+      app-logo {
+        --logo-size: 30px;
+      }
       .tenant,
       .user-name {
         display: none;

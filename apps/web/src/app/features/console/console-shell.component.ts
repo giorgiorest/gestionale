@@ -4,23 +4,25 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { BrandingService } from '../../core/branding/branding.service';
+import { LogoComponent } from '../../core/branding/logo.component';
+import { SelettoreTemaComponent } from '../../core/tema/selettore-tema.component';
 import { ConsoleAuthService } from './console-auth.service';
 
 /** Cornice della console di piattaforma: separata dall'app delle aziende. */
 @Component({
   selector: 'app-console-shell',
-  imports: [MatButtonModule, MatIconModule, MatToolbarModule, RouterLink, RouterOutlet],
+  imports: [LogoComponent, MatButtonModule, MatIconModule, MatToolbarModule, RouterLink, RouterOutlet, SelettoreTemaComponent],
   template: `
     <mat-toolbar class="topbar">
       <a routerLink="/console" class="brand">
-        <img [src]="branding.logoUrl()" alt="" class="logo" />
-        <span class="name">{{ branding.name() }}</span>
+        <app-logo />
         <span class="area">Console di piattaforma</span>
       </a>
       <span class="spacer"></span>
       <span class="admin" data-testid="console-admin"
         ><mat-icon>shield_person</mat-icon>{{ auth.name() }}</span
       >
+      <app-selettore-tema />
       <button mat-button (click)="auth.logout()" data-testid="console-logout">
         <mat-icon>logout</mat-icon>Esci
       </button>
@@ -45,11 +47,8 @@ import { ConsoleAuthService } from './console-auth.service';
       color: inherit;
       text-decoration: none;
     }
-    .logo {
-      height: 32px;
-    }
-    .name {
-      font: var(--mat-sys-title-large);
+    app-logo {
+      --logo-size: 32px;
     }
     .area {
       font: var(--mat-sys-label-large);

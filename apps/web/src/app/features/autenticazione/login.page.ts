@@ -5,18 +5,20 @@ import { MatIconModule } from '@angular/material/icon';
 import { Router, RouterLink } from '@angular/router';
 import { AutenticazioneService } from '../../core/autenticazione/autenticazione.service';
 import { BrandingService } from '../../core/branding/branding.service';
+import { LogoComponent } from '../../core/branding/logo.component';
+import { SelettoreTemaComponent } from '../../core/tema/selettore-tema.component';
 import { ConfigurazioneAppService } from '../../core/configurazione/configurazione-app';
 
 /** Pagina di accesso: rimanda al provider di identità (Keycloak). */
 @Component({
   selector: 'app-login',
-  imports: [MatButtonModule, MatCardModule, MatIconModule, RouterLink],
+  imports: [LogoComponent, MatButtonModule, MatCardModule, MatIconModule, RouterLink, SelettoreTemaComponent],
   template: `
     <div class="centered">
+      <app-selettore-tema class="tema" />
       <mat-card appearance="outlined" class="card">
         <mat-card-content>
-          <img [src]="branding.logoUrl()" alt="" class="logo" />
-          <h1>{{ branding.name() }}</h1>
+          <app-logo class="logo" />
           <p class="muted">Accedi con il tuo account aziendale per continuare.</p>
           <button mat-flat-button class="full-width" (click)="login()" [disabled]="busy()">
             <mat-icon>login</mat-icon>Accedi
@@ -42,11 +44,13 @@ import { ConfigurazioneAppService } from '../../core/configurazione/configurazio
       padding: 24px 8px;
     }
     .logo {
-      height: 64px;
+      --logo-size: 56px;
+      margin-bottom: 16px;
     }
-    h1 {
-      font: var(--mat-sys-headline-small);
-      margin: 16px 0 4px;
+    .tema {
+      position: fixed;
+      top: calc(8px + var(--app-safe-top));
+      right: calc(8px + var(--app-safe-right));
     }
     .banner {
       margin-top: 16px;
