@@ -18,6 +18,11 @@
   "adminEventsEnabled": true,
   "adminEventsDetailsEnabled": false,
   "passwordPolicy": "length(10) and notUsername and notEmail",
+  "webAuthnPolicyPasswordlessRpEntityName": "Civil Beefy",
+  "webAuthnPolicyPasswordlessPasskeysEnabled": true,
+  "webAuthnPolicyPasswordlessUserVerificationRequirement": "required",
+  "webAuthnPolicyPasswordlessRequireResidentKey": "Yes",
+  "webAuthnPolicyPasswordlessResidentKey": "required",
   "internationalizationEnabled": true,
   "supportedLocales": [
     "it",
