@@ -7,7 +7,7 @@ import { authInterceptor } from '../../core/autenticazione/autenticazione.interc
 import { AutenticazioneService } from '../../core/autenticazione/autenticazione.service';
 import { ConsoleApiService } from './console-api.service';
 import { ConsoleAuthService } from './console-auth.service';
-import { endOfDayIso, slugify } from './console-labels';
+import { endOfDayIso, normalizeRoles, rolesLabel, slugify } from './console-labels';
 
 describe('Console di piattaforma', () => {
   let http: HttpTestingController;
@@ -57,6 +57,18 @@ describe('Etichette della console', () => {
   it('genera la sigla dal nome', () => {
     expect(slugify('Rossi S.r.l.')).toBe('rossi-s-r-l');
     expect(slugify('  Società Bianchi & Figli  ')).toBe('societa-bianchi-figli');
+  });
+
+  it("un ruolo d'account e uno di cantiere convivono; due dello stesso gruppo no", () => {
+    expect(normalizeRoles(['operator', 'capocantiere'], ['operator'])).toEqual([
+      'operator',
+      'capocantiere',
+    ]);
+    expect(normalizeRoles(['operator', 'viewer'], ['operator'])).toEqual(['viewer']);
+    expect(normalizeRoles(['admin', 'capocantiere', 'operaio'], ['admin', 'capocantiere'])).toEqual(
+      ['admin', 'operaio'],
+    );
+    expect(rolesLabel([])).toBe('—');
   });
 
   it('la scadenza vale fino a fine giornata', () => {

@@ -27,6 +27,29 @@ export function roleLabel(role: string | null): string {
   return role ? (ROLE_LABELS[role] ?? role) : '—';
 }
 
+/** Ruoli d'account: un utente ne ha al più uno, più al più uno di cantiere (voce 5.12). */
+export const ACCOUNT_ROLES: readonly string[] = ['admin', 'operator', 'viewer'];
+
+export function rolesLabel(roles: readonly string[] | null | undefined): string {
+  return roles && roles.length ? roles.map(roleLabel).join(' + ') : '—';
+}
+
+/** Dopo aver scelto un ruolo, toglie dagli altri quello dello stesso gruppo (account o cantiere). */
+export function normalizeRoles(selected: readonly string[], previous: readonly string[]): string[] {
+  const added = selected.filter((r) => !previous.includes(r));
+  const kept = selected.filter((r) => previous.includes(r));
+  const result = [...kept, ...added];
+  for (const role of added) {
+    const group = ACCOUNT_ROLES.includes(role);
+    for (let i = result.length - 1; i >= 0; i--) {
+      if (result[i] !== role && ACCOUNT_ROLES.includes(result[i]) === group) {
+        result.splice(i, 1);
+      }
+    }
+  }
+  return result;
+}
+
 /** Sigla da un nome: minuscole, cifre e trattini (es. "Rossi S.r.l." → "rossi-srl"). */
 export function slugify(name: string): string {
   return name

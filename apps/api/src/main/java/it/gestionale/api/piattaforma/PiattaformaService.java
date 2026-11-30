@@ -174,7 +174,7 @@ public class PiattaformaService {
     }
 
     public UtenteConPassword createUser(UUID tenantId, NuovoUtenteInput input, AmministratorePiattaforma admin) {
-        requireValidRole(input.role());
+        requireValidRoles(input.roles());
         Licenza license = asPlatform(() -> {
             requireTenant(tenantId);
             return currentLicense(tenantId);
@@ -186,29 +186,29 @@ public class PiattaformaService {
         }
         String password = PasswordTemporanee.generate();
         UtenteTenant user = identity.createUser(tenantId, new NuovoUtenteTenant(input.username().trim(),
-                input.email().trim(), input.firstName().trim(), input.lastName().trim(), input.role()), password);
+                input.email().trim(), input.firstName().trim(), input.lastName().trim(), input.roles()), password);
         asPlatform(() -> {
             audit(tenantId, admin, "user.create", Map.of("userId", user.id(), "username", user.username(),
-                    "role", input.role()));
+                    "roles", input.roles()));
             return null;
         });
         return new UtenteConPassword(user, password);
     }
 
     public UtenteTenant updateUser(UUID tenantId, String userId, AggiornamentoUtente update, AmministratorePiattaforma admin) {
-        if (update.role() != null) {
-            requireValidRole(update.role());
+        if (update.roles() != null) {
+            requireValidRoles(update.roles());
         }
         asPlatform(() -> requireTenant(tenantId));
-        UtenteTenant user = identity.updateUser(tenantId, userId, update.enabled(), update.role());
+        UtenteTenant user = identity.updateUser(tenantId, userId, update.enabled(), update.roles());
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("userId", user.id());
         details.put("username", user.username());
         if (update.enabled() != null) {
             details.put("enabled", update.enabled());
         }
-        if (update.role() != null) {
-            details.put("role", update.role());
+        if (update.roles() != null) {
+            details.put("roles", update.roles());
         }
         String action = update.enabled() == null ? "user.role" : update.enabled() ? "user.enable" : "user.disable";
         asPlatform(() -> {
@@ -291,9 +291,25 @@ public class PiattaformaService {
         }
     }
 
-    private static void requireValidRole(String role) {
-        if (Ruolo.fromCode(role).isEmpty()) {
-            throw new PiattaformaException(HttpStatus.BAD_REQUEST, "Ruolo non valido: " + role);
+    /** Almeno un ruolo, tutti validi e senza doppioni, al più uno d'account e uno di cantiere. */
+    private static void requireValidRoles(List<String> roles) {
+        if (roles == null || roles.isEmpty()) {
+            throw new PiattaformaException(HttpStatus.BAD_REQUEST, "Serve almeno un ruolo");
+        }
+        int account = 0;
+        int site = 0;
+        for (String code : roles) {
+            Ruolo role = Ruolo.fromCode(code)
+                    .orElseThrow(() -> new PiattaformaException(HttpStatus.BAD_REQUEST, "Ruolo non valido: " + code));
+            if (role.isDiAccount()) {
+                account++;
+            } else {
+                site++;
+            }
+        }
+        if (roles.stream().distinct().count() != roles.size() || account > 1 || site > 1) {
+            throw new PiattaformaException(HttpStatus.BAD_REQUEST,
+                    "Al più un ruolo d'account e un ruolo di cantiere per utente");
         }
     }
 

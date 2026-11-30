@@ -121,6 +121,14 @@ public enum Ruolo {
         return permissions;
     }
 
+    /**
+     * {@code true} per i ruoli d'account ({@code admin}, {@code operator}, {@code viewer}), {@code false}
+     * per quelli di cantiere. Un utente ne può avere uno per gruppo (voce 5.12 della roadmap).
+     */
+    public boolean isDiAccount() {
+        return this == ADMIN || this == OPERATOR || this == VIEWER;
+    }
+
     /** Ruolo con il codice indicato; i ruoli sconosciuti (es. quelli tecnici di Keycloak) sono ignorati. */
     public static Optional<Ruolo> fromCode(String code) {
         for (Ruolo role : values()) {

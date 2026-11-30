@@ -12,7 +12,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { uuidv7 } from '../../shared/uuid';
 import { Catalog, ConsoleApiService, ConsoleTenant, NuovoUtenteInput } from './console-api.service';
-import { FEATURE_LABELS, endOfDayIso, roleLabel, slugify } from './console-labels';
+import { FEATURE_LABELS, endOfDayIso, normalizeRoles, roleLabel, slugify } from './console-labels';
 
 /** Password provvisoria: mostrata una sola volta, da consegnare all'utente. */
 @Component({
@@ -285,8 +285,14 @@ export class NuovoTenantDialog {
           <mat-hint>Es. mario.rossi: senza spazi</mat-hint>
         </mat-form-field>
         <mat-form-field>
-          <mat-label>Ruolo</mat-label>
-          <mat-select name="role" [(ngModel)]="user.role" required>
+          <mat-label>Ruoli</mat-label>
+          <mat-select
+            name="roles"
+            multiple
+            [ngModel]="user.roles"
+            (ngModelChange)="setRoles($event)"
+            required
+          >
             @for (role of data.roles; track role) {
               <mat-option [value]="role">{{ roleLabel(role) }}</mat-option>
             }
@@ -338,11 +344,16 @@ export class NuovoUtenteDialog {
     email: '',
     firstName: '',
     lastName: '',
-    role: 'operator',
+    roles: ['operator'],
   };
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
   readonly roleLabel = roleLabel;
+
+  /** Un ruolo d'account e uno di cantiere al massimo: scegliendone uno, l'altro dello stesso gruppo si toglie. */
+  setRoles(selected: string[]): void {
+    this.user.roles = normalizeRoles(selected, this.user.roles);
+  }
 
   async save(): Promise<void> {
     this.saving.set(true);

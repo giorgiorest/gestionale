@@ -42,9 +42,9 @@ assegna da solo). A mano, nella console di Keycloak:
    se l'indirizzo è sicuro. **Create**.
 2. Scheda **Attributes**: `tenant_id` = l'id dell'azienda (vedi «Aziende» sotto). **Save**.
    Senza `tenant_id` l'utente entra ma non vede dati.
-3. Scheda **Role mapping → Assign role → Filter by realm roles**: scegli **un** ruolo tra `admin`,
+3. Scheda **Role mapping → Assign role → Filter by realm roles**: scegli un ruolo d'account tra `admin`,
    `operator`, `viewer` (ruoli d'azienda) oppure `capocantiere`, `caposquadra`, `operaio`,
-   `amministrativo` (ruoli di cantiere). **Assign**.
+   `amministrativo` (ruoli di cantiere): al più **uno per gruppo**, quindi un ruolo d'account e, se serve, un ruolo di cantiere insieme. **Assign**.
 4. Scheda **Credentials → Set password**: password provvisoria con **Temporary** attivo: al primo
    accesso l'utente la cambia.
    In alternativa, con l'SMTP configurato in *Realm settings → Email*: scheda **Details → Credential
@@ -57,7 +57,7 @@ assegna da solo). A mano, nella console di Keycloak:
 | Password dimenticata | l'utente usa «Password dimenticata?» nella pagina di accesso (serve l'SMTP), oppure *Credentials → Reset password* |
 | Utente bloccato dopo troppi tentativi | *Users →* utente *→* interruttore **Enabled** / messaggio «temporarily locked» → sblocca |
 | Sospendere un utente (es. uscito dall'azienda) | *Details →* **Enabled** spento: non può più accedere, i dati restano |
-| Cambiare ruolo | *Role mapping*: togli il vecchio (*Unassign*), assegna il nuovo. Vale dal prossimo accesso |
+| Cambiare ruoli | *Role mapping*: togli il vecchio (*Unassign*), assegna il nuovo (un ruolo d'account e uno di cantiere al massimo). Vale dal prossimo accesso. Dalla console di piattaforma: selettore multiplo «Ruoli» dell'utente, con la stessa regola |
 | Chi ha fatto accesso e quando | *Events → User events* (conservati 90 giorni) |
 | Disconnettere un utente subito | *Users →* utente *→ Sessions → Sign out* |
 | Autenticazione a due fattori | *Details → Required user actions → Configure OTP* (app come Google Authenticator) |

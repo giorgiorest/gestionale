@@ -185,10 +185,10 @@ class PiattaformaApiTest extends TestIntegrazioneBase {
         mvc.perform(post("/api/platform/tenants").with(admin()).contentType(MediaType.APPLICATION_JSON)
                 .content(newTenantJson(id, "lim-" + id.toString().substring(0, 8), 1))).andExpect(status().isCreated());
 
-        String user = "{\"username\":\"mario.rossi\",\"email\":\"mario@rossi.example\",\"firstName\":\"Mario\",\"lastName\":\"Rossi\",\"role\":\"admin\"}";
+        String user = "{\"username\":\"mario.rossi\",\"email\":\"mario@rossi.example\",\"firstName\":\"Mario\",\"lastName\":\"Rossi\",\"roles\":[\"admin\"]}";
         mvc.perform(post("/api/platform/tenants/{id}/users", id).with(admin()).contentType(MediaType.APPLICATION_JSON).content(user))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.user.role").value("admin"))
+                .andExpect(jsonPath("$.user.roles[0]").value("admin"))
                 .andExpect(jsonPath("$.temporaryPassword").isString());
         assertThat(identity.users.get(id)).singleElement().satisfies(u -> assertThat(u.password()).hasSize(16));
 
@@ -200,7 +200,20 @@ class PiattaformaApiTest extends TestIntegrazioneBase {
         // Ruolo non valido e utente di un'altra azienda.
         mvc.perform(post("/api/platform/tenants/{id}/users", id).with(admin()).contentType(MediaType.APPLICATION_JSON)
                 .content(user.replace("\"admin\"", "\"platform-admin\""))).andExpect(status().isBadRequest());
+        // Ruoli multipli (5.12): uno d'account e uno di cantiere vanno bene; due dello stesso gruppo, doppioni e lista vuota no.
+        mvc.perform(post("/api/platform/tenants/{id}/users", id).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                .content(user.replace("[\"admin\"]", "[\"admin\",\"operator\"]"))).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/platform/tenants/{id}/users", id).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                .content(user.replace("[\"admin\"]", "[\"capocantiere\",\"operaio\"]"))).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/platform/tenants/{id}/users", id).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                .content(user.replace("[\"admin\"]", "[]"))).andExpect(status().isBadRequest());
         String otherUser = identity.users.get(id).get(0).user().id();
+        mvc.perform(put("/api/platform/tenants/{id}/users/{u}", id, otherUser).with(admin())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"viewer\",\"capocantiere\"]}"))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/platform/tenants/{id}/users/{u}", id, otherUser).with(admin())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"viewer\",\"viewer\"]}"))
+                .andExpect(status().isBadRequest());
         mvc.perform(put("/api/platform/tenants/{id}/users/{u}", existingTenant, otherUser).with(admin())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
                 .andExpect(status().isNotFound());
@@ -241,13 +254,13 @@ class PiattaformaApiTest extends TestIntegrazioneBase {
         @Override
         public UtenteTenant createUser(UUID tenantId, NuovoUtenteTenant u, String temporaryPassword) {
             UtenteTenant user = new UtenteTenant(UUID.randomUUID().toString(), u.username(), u.email(), u.firstName(),
-                    u.lastName(), true, u.role(), Instant.now());
+                    u.lastName(), true, u.roles(), Instant.now());
             users.computeIfAbsent(tenantId, k -> new ArrayList<>()).add(new Stored(user, temporaryPassword));
             return user;
         }
 
         @Override
-        public UtenteTenant updateUser(UUID tenantId, String userId, Boolean enabled, String role) {
+        public UtenteTenant updateUser(UUID tenantId, String userId, Boolean enabled, List<String> roles) {
             return users.getOrDefault(tenantId, List.of()).stream().map(Stored::user)
                     .filter(u -> u.id().equals(userId)).findFirst()
                     .orElseThrow(() -> new AmministrazioneIdentitaException(AmministrazioneIdentitaException.Kind.NOT_FOUND, "Utente non trovato"));

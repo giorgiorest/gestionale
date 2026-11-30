@@ -38,7 +38,7 @@ export interface ConsoleUser {
   firstName: string | null;
   lastName: string | null;
   enabled: boolean;
-  role: string | null;
+  roles: string[];
   createdAt: string | null;
 }
 
@@ -47,7 +47,7 @@ export interface NuovoUtenteInput {
   email: string;
   firstName: string;
   lastName: string;
-  role: string;
+  roles: string[];
 }
 
 export interface VoceAudit {
@@ -132,7 +132,7 @@ export class ConsoleApiService {
   updateUser(
     tenantId: string,
     userId: string,
-    input: { enabled?: boolean; role?: string },
+    input: { enabled?: boolean; roles?: string[] },
   ): Promise<ConsoleUser> {
     return this.call(
       this.http.put<ConsoleUser>(

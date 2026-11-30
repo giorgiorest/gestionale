@@ -66,7 +66,7 @@ public class KeycloakAmministrazioneIdentita implements AmministrazioneIdentita 
         List<UtenteTenant> result = new ArrayList<>();
         for (Map<String, Object> user : users) {
             if (belongsTo(user, tenantId)) {
-                result.add(toTenantUser(user, appRole((String) user.get("id"))));
+                result.add(toTenantUser(user, appRoles((String) user.get("id"))));
             }
         }
         result.sort(Comparator.comparing(UtenteTenant::username));
@@ -104,18 +104,18 @@ public class KeycloakAmministrazioneIdentita implements AmministrazioneIdentita 
         String path = location.getPath();
         String userId = path.substring(path.lastIndexOf('/') + 1);
         try {
-            setAppRole(userId, user.role());
+            setAppRoles(userId, user.roles());
         } catch (RuntimeException e) {
             // Niente utenti a metà: senza ruolo l'utente viene eliminato.
             call(() -> http.delete().uri(admin("/users/" + userId)).headers(h -> h.setBearerAuth(token()))
                     .retrieve().toBodilessEntity());
             throw e;
         }
-        return toTenantUser(fetchUser(tenantId, userId), user.role());
+        return toTenantUser(fetchUser(tenantId, userId), appRoles(userId));
     }
 
     @Override
-    public UtenteTenant updateUser(UUID tenantId, String userId, Boolean enabled, String role) {
+    public UtenteTenant updateUser(UUID tenantId, String userId, Boolean enabled, List<String> roles) {
         Map<String, Object> user = fetchUser(tenantId, userId);
         if (enabled != null && !enabled.equals(user.get("enabled"))) {
             user.put("enabled", enabled);
@@ -127,10 +127,10 @@ public class KeycloakAmministrazioneIdentita implements AmministrazioneIdentita 
                 logout(userId);
             }
         }
-        if (role != null) {
-            setAppRole(userId, role);
+        if (roles != null) {
+            setAppRoles(userId, roles);
         }
-        return toTenantUser(fetchUser(tenantId, userId), appRole(userId));
+        return toTenantUser(fetchUser(tenantId, userId), appRoles(userId));
     }
 
     @Override
@@ -170,27 +170,30 @@ public class KeycloakAmministrazioneIdentita implements AmministrazioneIdentita 
         return values instanceof List<?> list && list.size() == 1 && tenantId.toString().equals(list.get(0));
     }
 
-    /** Ruolo applicativo dell'utente (il primo tra admin, operator, viewer), o null. */
-    private String appRole(String userId) {
+    /** Ruoli applicativi dell'utente (quelli di {@link Ruolo}), in ordine alfabetico. */
+    private List<String> appRoles(String userId) {
         List<Map<String, Object>> roles = call(() -> http.get().uri(admin("/users/" + userId + "/role-mappings/realm"))
                 .headers(h -> h.setBearerAuth(token()))
                 .retrieve().body(LIST));
-        return roles == null ? null : roles.stream()
+        return roles == null ? List.of() : roles.stream()
                 .map(r -> (String) r.get("name"))
                 .filter(name -> Ruolo.fromCode(name).isPresent())
-                .findFirst().orElse(null);
+                .sorted().toList();
     }
 
-    /** Lascia all'utente un solo ruolo applicativo; i ruoli tecnici di Keycloak non si toccano. */
-    private void setAppRole(String userId, String role) {
-        if (Ruolo.fromCode(role).isEmpty()) {
-            throw new IllegalArgumentException("Ruolo non valido: " + role);
+    /** Lascia all'utente esattamente i ruoli applicativi indicati; i ruoli tecnici di Keycloak non si toccano. */
+    private void setAppRoles(String userId, List<String> roles) {
+        for (String role : roles) {
+            if (Ruolo.fromCode(role).isEmpty()) {
+                throw new IllegalArgumentException("Ruolo non valido: " + role);
+            }
         }
-        List<Map<String, Object>> current = call(() -> http.get().uri(admin("/users/" + userId + "/role-mappings/realm"))
+        List<Map<String, Object>> mapped = call(() -> http.get().uri(admin("/users/" + userId + "/role-mappings/realm"))
                 .headers(h -> h.setBearerAuth(token()))
                 .retrieve().body(LIST));
-        List<Map<String, Object>> toRemove = current == null ? List.of() : current.stream()
-                .filter(r -> Ruolo.fromCode((String) r.get("name")).isPresent() && !role.equals(r.get("name")))
+        List<Map<String, Object>> current = mapped == null ? List.of() : mapped;
+        List<Map<String, Object>> toRemove = current.stream()
+                .filter(r -> Ruolo.fromCode((String) r.get("name")).isPresent() && !roles.contains(r.get("name")))
                 .toList();
         if (!toRemove.isEmpty()) {
             call(() -> http.method(org.springframework.http.HttpMethod.DELETE)
@@ -199,21 +202,22 @@ public class KeycloakAmministrazioneIdentita implements AmministrazioneIdentita 
                     .contentType(MediaType.APPLICATION_JSON).body(toRemove)
                     .retrieve().toBodilessEntity());
         }
-        boolean present = current != null && current.stream().anyMatch(r -> role.equals(r.get("name")));
-        if (!present) {
-            // Il ruolo si legge tra quelli assegnabili all'utente: il client non ha accesso ai ruoli del realm.
+        List<String> missing = roles.stream()
+                .filter(role -> current.stream().noneMatch(r -> role.equals(r.get("name")))).toList();
+        if (!missing.isEmpty()) {
+            // I ruoli si leggono tra quelli assegnabili all'utente: il client non ha accesso ai ruoli del realm.
             List<Map<String, Object>> available = call(() -> http.get()
                     .uri(admin("/users/" + userId + "/role-mappings/realm/available"))
                     .headers(h -> h.setBearerAuth(token()))
                     .retrieve().body(LIST));
-            Map<String, Object> representation = available == null ? null : available.stream()
-                    .filter(r -> role.equals(r.get("name"))).findFirst().orElse(null);
-            if (representation == null) {
-                throw new AmministrazioneIdentitaException(UNAVAILABLE, "Ruolo " + role + " non trovato nel provider di identità");
+            List<Map<String, Object>> toAdd = available == null ? List.of() : available.stream()
+                    .filter(r -> missing.contains(r.get("name"))).toList();
+            if (toAdd.size() != missing.size()) {
+                throw new AmministrazioneIdentitaException(UNAVAILABLE, "Ruolo non trovato nel provider di identità");
             }
             call(() -> http.post().uri(admin("/users/" + userId + "/role-mappings/realm"))
                     .headers(h -> h.setBearerAuth(token()))
-                    .contentType(MediaType.APPLICATION_JSON).body(List.of(representation))
+                    .contentType(MediaType.APPLICATION_JSON).body(toAdd)
                     .retrieve().toBodilessEntity());
         }
     }
@@ -224,11 +228,11 @@ public class KeycloakAmministrazioneIdentita implements AmministrazioneIdentita 
                 .retrieve().toBodilessEntity());
     }
 
-    private static UtenteTenant toTenantUser(Map<String, Object> user, String role) {
+    private static UtenteTenant toTenantUser(Map<String, Object> user, List<String> roles) {
         Object created = user.get("createdTimestamp");
         return new UtenteTenant((String) user.get("id"), (String) user.get("username"), (String) user.get("email"),
                 (String) user.get("firstName"), (String) user.get("lastName"),
-                Boolean.TRUE.equals(user.get("enabled")), role,
+                Boolean.TRUE.equals(user.get("enabled")), roles,
                 created instanceof Number n ? Instant.ofEpochMilli(n.longValue()) : null);
     }
 

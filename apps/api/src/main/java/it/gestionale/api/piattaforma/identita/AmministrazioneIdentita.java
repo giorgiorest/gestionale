@@ -16,11 +16,11 @@ public interface AmministrazioneIdentita {
 
     int countUsers(UUID tenantId);
 
-    /** Crea l'utente con il ruolo e una password provvisoria da cambiare al primo accesso. */
+    /** Crea l'utente con i ruoli e una password provvisoria da cambiare al primo accesso. */
     UtenteTenant createUser(UUID tenantId, NuovoUtenteTenant user, String temporaryPassword);
 
-    /** Attiva o disattiva l'utente e/o ne cambia il ruolo (null = invariato). */
-    UtenteTenant updateUser(UUID tenantId, String userId, Boolean enabled, String role);
+    /** Attiva o disattiva l'utente e/o ne sostituisce i ruoli applicativi (null = invariato). */
+    UtenteTenant updateUser(UUID tenantId, String userId, Boolean enabled, List<String> roles);
 
     /** Nuova password provvisoria; chiude le sessioni aperte. */
     void resetPassword(UUID tenantId, String userId, String temporaryPassword);

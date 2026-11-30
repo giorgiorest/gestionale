@@ -32,6 +32,8 @@ import {
   STATUS_LABELS,
   endOfDayIso,
   roleLabel,
+  rolesLabel,
+  normalizeRoles,
 } from './console-labels';
 import { openConfirm } from '../../shared/dialogo-conferma';
 import { NuovoUtenteDialog, PasswordDialog } from './dialogs';
@@ -202,13 +204,14 @@ import { NuovoUtenteDialog, PasswordDialog } from './dialogs';
                 </td>
               </ng-container>
               <ng-container matColumnDef="role">
-                <th mat-header-cell *matHeaderCellDef>Ruolo</th>
+                <th mat-header-cell *matHeaderCellDef>Ruoli</th>
                 <td mat-cell *matCellDef="let u">
                   <mat-select
-                    [value]="u.role"
-                    (selectionChange)="setRole(u, $event.value)"
+                    multiple
+                    [value]="u.roles"
+                    (selectionChange)="setRoles(u, $event.value)"
                     class="role"
-                    aria-label="Ruolo"
+                    aria-label="Ruoli"
                   >
                     @for (role of catalog()?.roles ?? []; track role) {
                       <mat-option [value]="role">{{ roleLabel(role) }}</mat-option>
@@ -428,10 +431,16 @@ export class DettaglioTenantPage {
     }
   }
 
-  async setRole(user: ConsoleUser, role: string): Promise<void> {
+  async setRoles(user: ConsoleUser, selected: string[]): Promise<void> {
+    const roles = normalizeRoles(selected, user.roles);
+    if (!roles.length) {
+      this.usersError.set('Serve almeno un ruolo');
+      await this.loadUsers();
+      return;
+    }
     await this.run(
-      () => this.api.updateUser(this.id(), user.id, { role }),
-      `Ruolo di ${user.username}: ${roleLabel(role)}`,
+      () => this.api.updateUser(this.id(), user.id, { roles }),
+      `Ruoli di ${user.username}: ${rolesLabel(roles)}`,
     );
     await Promise.all([this.loadUsers(), this.loadAudit()]);
   }
@@ -494,9 +503,9 @@ export class DettaglioTenantPage {
     const d = entry.details as Record<string, unknown>;
     switch (entry.action) {
       case 'user.create':
-        return `${d['username']} (${roleLabel(d['role'] as string)})`;
+        return `${d['username']} (${auditRoles(d)})`;
       case 'user.role':
-        return `${d['username']}: ${roleLabel(d['role'] as string)}`;
+        return `${d['username']}: ${auditRoles(d)}`;
       case 'user.enable':
       case 'user.disable':
         return String(d['username'] ?? '');
@@ -544,4 +553,10 @@ export class DettaglioTenantPage {
       this.snack.open((e as Error).message, 'OK');
     }
   }
+}
+
+/** Ruoli di una voce di registro: `roles` (lista) o, nelle voci precedenti alla 5.12, `role`. */
+function auditRoles(details: Record<string, unknown>): string {
+  const roles = details['roles'];
+  return Array.isArray(roles) ? rolesLabel(roles as string[]) : roleLabel(details['role'] as string);
 }
