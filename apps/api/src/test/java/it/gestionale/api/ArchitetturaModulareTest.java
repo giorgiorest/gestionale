@@ -10,18 +10,18 @@ import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.sli
 
 /**
  * Fa rispettare il monolite modulare (ADR 0023). Ogni sotto-package diretto di
- * {@code it.gestionale.api} è un modulo; {@code piattaforma.identita} appartiene a {@code piattaforma}.
+ * {@code it.gestionale.api} è un modulo; {@code identita} (provider di identità) è al livello sicurezza.
  *
  * <p>Le dipendenze vanno solo dall'alto verso il basso:
  * <pre>
- *   orchestrazione   sincronizzazione, piattaforma, demo, errori, configurazione, salute
+ *   orchestrazione   sincronizzazione, piattaforma, utenti, demo, errori, configurazione, salute
  *        ↓
  *   dominio          clienti, fornitori, risorse, commesse, assegnazioni, lavorazioni,
  *                    rapportini, riepilogoore, costimanodopera
  *        ↓
  *   trasversali      notifiche, allegati, ia, osservabilita, rilasci
  *        ↓
- *   sicurezza        accesso, licenze
+ *   sicurezza        accesso, licenze, identita
  *        ↓
  *   fondamenta       tenant, condiviso
  * </pre>
@@ -50,7 +50,7 @@ class ArchitetturaModulareTest {
             .layer(ORCHESTRAZIONE).definedBy(
                     "it.gestionale.api.sincronizzazione..", "it.gestionale.api.piattaforma..",
                     "it.gestionale.api.demo..", "it.gestionale.api.errori..",
-                    "it.gestionale.api.configurazione..", "it.gestionale.api.salute..")
+                    "it.gestionale.api.configurazione..", "it.gestionale.api.salute..", "it.gestionale.api.utenti..")
             .layer(DOMINIO).definedBy(
                     "it.gestionale.api.clienti..", "it.gestionale.api.fornitori..",
                     "it.gestionale.api.risorse..", "it.gestionale.api.commesse..",
@@ -61,7 +61,8 @@ class ArchitetturaModulareTest {
                     "it.gestionale.api.notifiche..", "it.gestionale.api.allegati..",
                     "it.gestionale.api.ia..", "it.gestionale.api.osservabilita..",
                     "it.gestionale.api.rilasci..")
-            .layer(SICUREZZA).definedBy("it.gestionale.api.accesso..", "it.gestionale.api.licenze..")
+            .layer(SICUREZZA).definedBy("it.gestionale.api.accesso..", "it.gestionale.api.licenze..",
+                    "it.gestionale.api.identita..")
             .layer(FONDAMENTA).definedBy("it.gestionale.api.tenant..", "it.gestionale.api.condiviso..")
             .whereLayer(ORCHESTRAZIONE).mayNotBeAccessedByAnyLayer()
             .whereLayer(DOMINIO).mayOnlyBeAccessedByLayers(ORCHESTRAZIONE)

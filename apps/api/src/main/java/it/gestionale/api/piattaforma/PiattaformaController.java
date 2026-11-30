@@ -20,7 +20,7 @@ import it.gestionale.api.piattaforma.PiattaformaDtos.RuoloDto;
 import it.gestionale.api.piattaforma.PiattaformaDtos.RuoloInput;
 import it.gestionale.api.piattaforma.PiattaformaDtos.TenantDto;
 import it.gestionale.api.piattaforma.PiattaformaDtos.UtenteConPassword;
-import it.gestionale.api.piattaforma.identita.UtenteTenant;
+import it.gestionale.api.identita.UtenteTenant;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;

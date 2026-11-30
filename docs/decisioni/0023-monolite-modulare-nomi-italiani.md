@@ -13,7 +13,7 @@ con Claude) deve tradurre ogni volta tra i due mondi.
 ## Decisione
 
 1. **Monolite modulare.** Resta un solo servizio e un solo deploy. Ogni sotto-pacchetto diretto di
-   `it.gestionale.api` è un modulo; `piattaforma.identita` appartiene a `piattaforma`.
+   `it.gestionale.api` è un modulo; `piattaforma.identita` appartiene a `piattaforma` (dall'ADR 0027 è il modulo `identita`, livello sicurezza).
 2. **Dipendenze solo verso il basso, senza cicli**, in cinque strati:
 
    | Strato | Moduli |

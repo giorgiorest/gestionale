@@ -1,9 +1,9 @@
-package it.gestionale.api.piattaforma.identita;
+package it.gestionale.api.identita;
 
-import static it.gestionale.api.piattaforma.identita.AmministrazioneIdentitaException.Kind.CONFLICT;
-import static it.gestionale.api.piattaforma.identita.AmministrazioneIdentitaException.Kind.INVALID;
-import static it.gestionale.api.piattaforma.identita.AmministrazioneIdentitaException.Kind.NOT_FOUND;
-import static it.gestionale.api.piattaforma.identita.AmministrazioneIdentitaException.Kind.UNAVAILABLE;
+import static it.gestionale.api.identita.AmministrazioneIdentitaException.Kind.CONFLICT;
+import static it.gestionale.api.identita.AmministrazioneIdentitaException.Kind.INVALID;
+import static it.gestionale.api.identita.AmministrazioneIdentitaException.Kind.NOT_FOUND;
+import static it.gestionale.api.identita.AmministrazioneIdentitaException.Kind.UNAVAILABLE;
 
 import java.net.URI;
 import java.time.Clock;
@@ -19,7 +19,6 @@ import java.util.UUID;
 
 import it.gestionale.api.accesso.Permesso;
 import it.gestionale.api.accesso.Ruolo;
-import it.gestionale.api.piattaforma.PiattaformaProperties;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -46,12 +45,14 @@ public class KeycloakAmministrazioneIdentita implements AmministrazioneIdentita 
 
     private static final String TENANT_ATTRIBUTE = "tenant_id";
     private static final int MAX_USERS = 1000;
+    /** Validità del link d'invito: 72 ore. */
+    private static final int INVITO_VALIDITA_SECONDI = 72 * 3600;
     private static final ParameterizedTypeReference<List<Map<String, Object>>> LIST = new ParameterizedTypeReference<>() {
     };
     private static final ParameterizedTypeReference<Map<String, Object>> MAP = new ParameterizedTypeReference<>() {
     };
 
-    private final PiattaformaProperties.Keycloak config;
+    private final IdentitaProperties config;
     private final RestClient http;
     private final Clock clock;
 
@@ -60,8 +61,8 @@ public class KeycloakAmministrazioneIdentita implements AmministrazioneIdentita 
     private String accessToken;
     private Instant tokenExpiresAt = Instant.EPOCH;
 
-    public KeycloakAmministrazioneIdentita(PiattaformaProperties properties, RestClient.Builder builder, Clock clock) {
-        this.config = properties.keycloak();
+    public KeycloakAmministrazioneIdentita(IdentitaProperties properties, RestClient.Builder builder, Clock clock) {
+        this.config = properties;
         this.http = builder.build();
         this.clock = clock;
     }
@@ -103,7 +104,9 @@ public class KeycloakAmministrazioneIdentita implements AmministrazioneIdentita 
         body.put("enabled", true);
         body.put("emailVerified", false);
         body.put("attributes", Map.of(TENANT_ATTRIBUTE, List.of(tenantId.toString())));
-        body.put("credentials", List.of(Map.of("type", "password", "value", temporaryPassword, "temporary", true)));
+        if (temporaryPassword != null) {
+            body.put("credentials", List.of(Map.of("type", "password", "value", temporaryPassword, "temporary", true)));
+        }
 
         URI location = call(() -> http.post().uri(admin("/users"))
                 .headers(h -> h.setBearerAuth(token()))
@@ -156,6 +159,24 @@ public class KeycloakAmministrazioneIdentita implements AmministrazioneIdentita 
                 .body(Map.of("type", "password", "value", temporaryPassword, "temporary", true))
                 .retrieve().toBodilessEntity());
         logout(userId);
+    }
+
+    @Override
+    public void inviaInvito(UUID tenantId, String userId) {
+        fetchUser(tenantId, userId);
+        try {
+            call(() -> http.put().uri(admin("/users/" + userId + "/execute-actions-email?lifespan=" + INVITO_VALIDITA_SECONDI))
+                    .headers(h -> h.setBearerAuth(token()))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(List.of("UPDATE_PASSWORD"))
+                    .retrieve().toBodilessEntity());
+        } catch (AmministrazioneIdentitaException e) {
+            if (e.kind() == UNAVAILABLE) {
+                throw new AmministrazioneIdentitaException(UNAVAILABLE,
+                        "Invito non inviato: controlla l'email dell'utente e il server di posta del provider di identità", e);
+            }
+            throw e;
+        }
     }
 
     // --- Dettagli -------------------------------------------------------------------------------

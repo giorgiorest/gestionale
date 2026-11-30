@@ -1,4 +1,4 @@
-package it.gestionale.api.piattaforma.identita;
+package it.gestionale.api.identita;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-import it.gestionale.api.piattaforma.PiattaformaProperties;
+import it.gestionale.api.identita.IdentitaProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
@@ -34,9 +34,8 @@ class KeycloakAmministrazioneIdentitaTest {
     void setUp() {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        identity = new KeycloakAmministrazioneIdentita(new PiattaformaProperties(null,
-                new PiattaformaProperties.Keycloak(BASE, "gestionale", "gestionale-platform-admin", "segreto",
-                        "gestionale-ruoli")), builder, Clock.systemUTC());
+        identity = new KeycloakAmministrazioneIdentita(new IdentitaProperties(BASE, "gestionale",
+                "gestionale-platform-admin", "segreto", "gestionale-ruoli"), builder, Clock.systemUTC());
     }
 
     @Test
@@ -90,6 +89,47 @@ class KeycloakAmministrazioneIdentitaTest {
                 .andRespond(withStatus(HttpStatus.NOT_FOUND).contentType(MediaType.APPLICATION_JSON).body("{}"));
         assertThat(identity.deleteRole("acme", "acme.contabile")).isFalse();
         server.verify();
+    }
+
+    @Test
+    void inviteIsSentOnlyForAUserOfTheCompanyAndUsesTheUpdatePasswordAction() {
+        expectToken();
+        server.expect(requestTo(ADMIN + "/users/" + USER)).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("{\"id\":\"" + USER + "\",\"attributes\":{\"tenant_id\":[\"" + TENANT + "\"]}}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(ADMIN + "/users/" + USER + "/execute-actions-email?lifespan=259200"))
+                .andExpect(method(HttpMethod.PUT))
+                .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.content().json("[\"UPDATE_PASSWORD\"]"))
+                .andRespond(withStatus(HttpStatus.NO_CONTENT));
+        identity.inviaInvito(TENANT, USER);
+        server.verify();
+    }
+
+    @Test
+    void inviteOfAUserOfAnotherCompanyIsNotFoundAndNothingIsSent() {
+        expectToken();
+        server.expect(requestTo(ADMIN + "/users/" + USER)).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("{\"id\":\"" + USER + "\",\"attributes\":{\"tenant_id\":[\"" + UUID.randomUUID() + "\"]}}",
+                        MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> identity.inviaInvito(TENANT, USER))
+                .isInstanceOfSatisfying(AmministrazioneIdentitaException.class,
+                        e -> assertThat(e.kind()).isEqualTo(AmministrazioneIdentitaException.Kind.NOT_FOUND));
+        server.verify();
+    }
+
+    @Test
+    void inviteFailureBecauseOfTheMailServerIsReportedAsUnavailable() {
+        expectToken();
+        server.expect(requestTo(ADMIN + "/users/" + USER)).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("{\"id\":\"" + USER + "\",\"attributes\":{\"tenant_id\":[\"" + TENANT + "\"]}}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(ADMIN + "/users/" + USER + "/execute-actions-email?lifespan=259200"))
+                .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR).contentType(MediaType.APPLICATION_JSON).body("{}"));
+        assertThatThrownBy(() -> identity.inviaInvito(TENANT, USER))
+                .isInstanceOfSatisfying(AmministrazioneIdentitaException.class, e -> {
+                    assertThat(e.kind()).isEqualTo(AmministrazioneIdentitaException.Kind.UNAVAILABLE);
+                    assertThat(e.getMessage()).contains("Invito non inviato");
+                });
     }
 
     private static final UUID TENANT = UUID.fromString("11111111-1111-1111-1111-111111111111");

@@ -1,9 +1,12 @@
-package it.gestionale.api.piattaforma.identita;
+package it.gestionale.api.identita;
 
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+
+import it.gestionale.api.accesso.Ruolo;
+import it.gestionale.api.identita.AmministrazioneIdentitaException.Kind;
 
 /**
  * Gestione degli utenti delle aziende presso il provider di identità, per la console di piattaforma.
@@ -28,6 +31,39 @@ public interface AmministrazioneIdentita {
     }
 
     /**
+     * Ruoli di un utente: almeno un ruolo base d'account o di cantiere, al più uno per gruppo e senza
+     * ripetizioni; in più, ruoli personalizzati dell'azienda {@code slug} ({@code <sigla>.<nome>}), la
+     * cui esistenza la verifica il provider. {@code INVALID} se non rispetta le regole.
+     */
+    static void validaRuoli(List<String> roles, String slug) {
+        if (roles == null || roles.isEmpty()) {
+            throw new AmministrazioneIdentitaException(Kind.INVALID, "Serve almeno un ruolo");
+        }
+        int account = 0;
+        int site = 0;
+        for (String code : roles) {
+            Ruolo role = Ruolo.fromCode(code).orElse(null);
+            if (role == null) {
+                if (!isRuoloDi(slug, code)) {
+                    throw new AmministrazioneIdentitaException(Kind.INVALID, "Ruolo non valido: " + code);
+                }
+            } else if (role.isDiAccount()) {
+                account++;
+            } else {
+                site++;
+            }
+        }
+        if (roles.stream().distinct().count() != roles.size() || account > 1 || site > 1) {
+            throw new AmministrazioneIdentitaException(Kind.INVALID,
+                    "Al più un ruolo d'account e un ruolo di cantiere per utente, senza ripetizioni");
+        }
+        if (account + site == 0) {
+            throw new AmministrazioneIdentitaException(Kind.INVALID,
+                    "Serve un ruolo d'account o di cantiere: i ruoli personalizzati si aggiungono ad esso");
+        }
+    }
+
+    /**
      * Utenti dell'azienda. I ruoli di ogni utente sono quelli base ({@code Ruolo}) più i suoi ruoli
      * personalizzati, con il nome completo.
      */
@@ -37,7 +73,8 @@ public interface AmministrazioneIdentita {
 
     /**
      * Crea l'utente con i ruoli (base e personalizzati dell'azienda {@code slug}) e una password
-     * provvisoria da cambiare al primo accesso.
+     * provvisoria da cambiare al primo accesso; con {@code temporaryPassword} nullo l'utente nasce senza
+     * credenziali e sceglie la password dal link di {@link #inviaInvito}.
      */
     UtenteTenant createUser(UUID tenantId, String slug, NuovoUtenteTenant user, String temporaryPassword);
 
@@ -46,6 +83,12 @@ public interface AmministrazioneIdentita {
      * {@code INVALID} ogni ruolo personalizzato che non sia dell'azienda {@code slug} o non esista.
      */
     UtenteTenant updateUser(UUID tenantId, String slug, String userId, Boolean enabled, List<String> roles);
+
+    /**
+     * Invia all'utente l'email con il link per scegliere la password (valido 72 ore). {@code UNAVAILABLE}
+     * se il provider non riesce a spedirla (es. server di posta non configurato).
+     */
+    void inviaInvito(UUID tenantId, String userId);
 
     /** Nuova password provvisoria; chiude le sessioni aperte. */
     void resetPassword(UUID tenantId, String userId, String temporaryPassword);

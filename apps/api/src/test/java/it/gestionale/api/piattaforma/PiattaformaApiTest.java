@@ -22,11 +22,11 @@ import it.gestionale.api.JwtDiTest;
 import it.gestionale.api.TestIntegrazioneBase;
 import it.gestionale.api.licenze.LicenzaRepository;
 import it.gestionale.api.accesso.Ruolo;
-import it.gestionale.api.piattaforma.identita.AmministrazioneIdentita;
-import it.gestionale.api.piattaforma.identita.AmministrazioneIdentitaException;
-import it.gestionale.api.piattaforma.identita.NuovoUtenteTenant;
-import it.gestionale.api.piattaforma.identita.RuoloAziendale;
-import it.gestionale.api.piattaforma.identita.UtenteTenant;
+import it.gestionale.api.identita.AmministrazioneIdentita;
+import it.gestionale.api.identita.AmministrazioneIdentitaException;
+import it.gestionale.api.identita.NuovoUtenteTenant;
+import it.gestionale.api.identita.RuoloAziendale;
+import it.gestionale.api.identita.UtenteTenant;
 import it.gestionale.api.tenant.ContestoTenant;
 import it.gestionale.api.tenant.TenantRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -412,6 +412,10 @@ class PiattaformaApiTest extends TestIntegrazioneBase {
                     u.enabled(), newRoles, u.createdAt());
             list.set(list.indexOf(found), new Stored(updated, found.password()));
             return updated;
+        }
+
+        @Override
+        public void inviaInvito(UUID tenantId, String userId) {
         }
 
         @Override

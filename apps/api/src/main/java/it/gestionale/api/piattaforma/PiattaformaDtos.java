@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-import it.gestionale.api.piattaforma.identita.UtenteTenant;
+import it.gestionale.api.identita.UtenteTenant;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;

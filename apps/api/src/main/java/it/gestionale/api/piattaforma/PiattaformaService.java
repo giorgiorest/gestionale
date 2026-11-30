@@ -15,7 +15,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import it.gestionale.api.accesso.Permesso;
-import it.gestionale.api.accesso.Ruolo;
 import it.gestionale.api.licenze.Funzionalita;
 import it.gestionale.api.licenze.Licenza;
 import it.gestionale.api.licenze.LicenzaRepository;
@@ -30,10 +29,10 @@ import it.gestionale.api.piattaforma.PiattaformaDtos.RuoloDto;
 import it.gestionale.api.piattaforma.PiattaformaDtos.RuoloInput;
 import it.gestionale.api.piattaforma.PiattaformaDtos.TenantDto;
 import it.gestionale.api.piattaforma.PiattaformaDtos.UtenteConPassword;
-import it.gestionale.api.piattaforma.identita.AmministrazioneIdentita;
-import it.gestionale.api.piattaforma.identita.NuovoUtenteTenant;
-import it.gestionale.api.piattaforma.identita.RuoloAziendale;
-import it.gestionale.api.piattaforma.identita.UtenteTenant;
+import it.gestionale.api.identita.AmministrazioneIdentita;
+import it.gestionale.api.identita.NuovoUtenteTenant;
+import it.gestionale.api.identita.RuoloAziendale;
+import it.gestionale.api.identita.UtenteTenant;
 import it.gestionale.api.tenant.AccessoTenantService;
 import it.gestionale.api.tenant.ContestoWorker;
 import it.gestionale.api.tenant.StatoTenant;
@@ -179,7 +178,7 @@ public class PiattaformaService {
 
     public UtenteConPassword createUser(UUID tenantId, NuovoUtenteInput input, AmministratorePiattaforma admin) {
         Tenant tenant = asPlatform(() -> requireTenant(tenantId));
-        requireValidRoles(input.roles(), tenant.getSlug());
+        AmministrazioneIdentita.validaRuoli(input.roles(), tenant.getSlug());
         Licenza license = asPlatform(() -> currentLicense(tenantId));
         int maxUsers = license == null ? 0 : license.getMaxUsers();
         if (identity.countUsers(tenantId) >= maxUsers) {
@@ -200,7 +199,7 @@ public class PiattaformaService {
     public UtenteTenant updateUser(UUID tenantId, String userId, AggiornamentoUtente update, AmministratorePiattaforma admin) {
         Tenant tenant = asPlatform(() -> requireTenant(tenantId));
         if (update.roles() != null) {
-            requireValidRoles(update.roles(), tenant.getSlug());
+            AmministrazioneIdentita.validaRuoli(update.roles(), tenant.getSlug());
         }
         UtenteTenant user = identity.updateUser(tenantId, tenant.getSlug(), userId, update.enabled(), update.roles());
         Map<String, Object> details = new LinkedHashMap<>();
@@ -335,39 +334,6 @@ public class PiattaformaService {
     private static void validateValidity(Instant validFrom, Instant validUntil) {
         if (validUntil != null && !validUntil.isAfter(validFrom)) {
             throw new PiattaformaException(HttpStatus.BAD_REQUEST, "La scadenza deve essere successiva all'inizio della licenza");
-        }
-    }
-
-    /**
-     * Ruoli base (di {@link Ruolo}): almeno uno, senza doppioni, al più uno d'account e uno di cantiere.
-     * In più, ruoli personalizzati dell'azienda con la sigla {@code slug} ({@code <sigla>.<nome>}): la
-     * loro esistenza la verifica il provider di identità.
-     */
-    private static void requireValidRoles(List<String> roles, String slug) {
-        if (roles == null || roles.isEmpty()) {
-            throw new PiattaformaException(HttpStatus.BAD_REQUEST, "Serve almeno un ruolo");
-        }
-        int account = 0;
-        int site = 0;
-        for (String code : roles) {
-            Ruolo role = Ruolo.fromCode(code).orElse(null);
-            if (role == null) {
-                if (!AmministrazioneIdentita.isRuoloDi(slug, code)) {
-                    throw new PiattaformaException(HttpStatus.BAD_REQUEST, "Ruolo non valido: " + code);
-                }
-            } else if (role.isDiAccount()) {
-                account++;
-            } else {
-                site++;
-            }
-        }
-        if (roles.stream().distinct().count() != roles.size() || account > 1 || site > 1) {
-            throw new PiattaformaException(HttpStatus.BAD_REQUEST,
-                    "Al più un ruolo d'account e un ruolo di cantiere per utente, senza ripetizioni");
-        }
-        if (account + site == 0) {
-            throw new PiattaformaException(HttpStatus.BAD_REQUEST,
-                    "Serve un ruolo d'account o di cantiere: i ruoli personalizzati si aggiungono ad esso");
         }
     }
 

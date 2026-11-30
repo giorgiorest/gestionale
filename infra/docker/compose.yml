@@ -104,6 +104,10 @@ services:
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?impostare KEYCLOAK_ADMIN_PASSWORD in infra/docker/.env}
       # Stesso segreto solo-sviluppo del servizio keycloak e del profilo dev dell'API.
       PLATFORM_KEYCLOAK_CLIENT_SECRET: sviluppo-locale-non-usare-in-produzione
+      # Posta del realm verso Mailpit (inviti agli utenti): caselle su http://localhost:8025.
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_STARTTLS: "false"
     volumes:
       - ../keycloak/setup:/setup:ro,z
       - ../keycloak/realm:/realm:ro,z

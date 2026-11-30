@@ -128,7 +128,7 @@ debito da pagare moltiplicato per il numero di entità.
 | 5.1 | 🔐 Registro delle modifiche sui dati di dominio (oggi `platform_audit` copre solo la console) | V20 | ⬜ |
 | 5.2 | 🔐 Limitazione della frequenza delle richieste (login e `POST /api/ai/chat` in particolare) | — | ⬜ |
 | 5.3 | 🔐 `Content-Security-Policy` e `frame-ancestors` in Caddy e nginx | — | ⬜ |
-| 5.4 | Gestione utenti da parte dell'azienda cliente: inviti via email, ruoli, disattivazione | — | ⬜ |
+| 5.4 | 🔐 Gestione utenti da parte dell'azienda cliente: l'`admin` invita (link Keycloak per scegliere la password), cambia i ruoli e disattiva; limite `maxUsers`, registro `audit_utenti`, pagina `/utenti` ([ADR 0027](decisioni/0027-gestione-utenti-da-parte-dell-azienda.md)). Prepara la 5.15 | V22 | ✅ |
 | 5.5 | Import guidato da CSV/Excel con mappatura delle colonne e anteprima | — | ⬜ |
 | 5.6 | Documenti legali: informativa, condizioni d'uso, **accordo come responsabile del trattamento (art. 28)**, registro dei trattamenti | — | ⬜ |
 | 5.7 | 🔐 GDPR operativo: export e cancellazione dei dati di un interessato, politica di conservazione | — | ⬜ |
