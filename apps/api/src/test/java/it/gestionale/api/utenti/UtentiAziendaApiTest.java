@@ -27,6 +27,7 @@ import it.gestionale.api.identita.NuovoUtenteTenant;
 import it.gestionale.api.identita.RuoloAziendale;
 import it.gestionale.api.identita.UtenteTenant;
 import it.gestionale.api.licenze.LicenzaRepository;
+import it.gestionale.api.tenant.ContestoTenant;
 import it.gestionale.api.tenant.TenantRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -85,6 +86,11 @@ class UtentiAziendaApiTest extends TestIntegrazioneBase {
                 """.formatted(username, username, list);
     }
 
+    int audit(UUID tenant, String sql) {
+        Integer count = ContestoTenant.callAs(tenant, () -> jdbc.queryForObject(sql, Integer.class));
+        return count == null ? 0 : count;
+    }
+
     @Test
     void onlyWhoCanManageUsersEntersTheirManagement() throws Exception {
         mvc.perform(get("/api/users")).andExpect(status().isUnauthorized());
@@ -107,11 +113,11 @@ class UtentiAziendaApiTest extends TestIntegrazioneBase {
         UtenteTenant created = identity.find(acme, "mario");
         assertThat(identity.passwords.get(created.id())).isNull();
         assertThat(identity.invitati).containsExactly(created.id());
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_utenti WHERE action = 'user.invite'", Integer.class))
-                .as("la RLS mostra solo il tenant corrente: questo test legge come owner")
-                .isGreaterThanOrEqualTo(1);
-        assertThat(jdbc.queryForList("SELECT details::text FROM audit_utenti WHERE tenant_id = ?", String.class, acme)
+        // La RLS mostra solo le righe del tenant corrente: si legge nel contesto dell'azienda.
+        assertThat(audit(acme, "SELECT count(*) FROM audit_utenti WHERE action = 'user.invite'")).isEqualTo(1);
+        assertThat(ContestoTenant.callAs(acme, () -> jdbc.queryForList("SELECT details::text FROM audit_utenti", String.class))
                 .toString()).doesNotContain("assword");
+        assertThat(audit(beta, "SELECT count(*) FROM audit_utenti")).as("un'altra azienda non vede il registro").isZero();
     }
 
     @Test
@@ -167,8 +173,7 @@ class UtentiAziendaApiTest extends TestIntegrazioneBase {
                     .andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(false));
         }
         assertThat(identity.sessionsClosedFor).containsExactly(worker.id());
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_utenti WHERE tenant_id = ? AND action = 'user.disable'",
-                Integer.class, acme)).isEqualTo(1);
+        assertThat(audit(acme, "SELECT count(*) FROM audit_utenti WHERE action = 'user.disable'")).isEqualTo(1);
         mvc.perform(put("/api/users/{id}", worker.id()).with(as(acme, adminAcme, "admin"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
                 .andExpect(jsonPath("$.enabled").value(true));
