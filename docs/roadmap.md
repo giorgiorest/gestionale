@@ -82,6 +82,8 @@ debito da pagare moltiplicato per il numero di entità.
 | 1.3 | `pullChanges` nel client: cursore in `syncState`, applicazione locale, schermata «modifiche non inviate» | — | ✅ |
 | 1.4 | Liste paginate, ordinate e ricercabili ([ADR 0014](decisioni/0014-liste-paginate.md)) su `customers`, con gli indici | V18 | ✅ |
 | 1.5 | Conflitti: `If-Match`/409, risoluzione nell'interfaccia | — | ⬜ |
+| 1.6 | Spike PowerSync su `clienti/` ([ADR 0028](decisioni/0028-powersync.md)): servizio self-hosted nel compose, sync rules per tenant, `uploadData` sulle API esistenti, prova su APK, verifica licenza | — | ⬜ |
+| 1.7 | PowerSync: migrazione delle altre entità, rimozione di Dexie/outbox/`/api/sync/changes` (solo se la 1.6 conferma l'ADR) | — | ⬜ |
 
 ## Fase 2 — Anagrafiche del mestiere
 
