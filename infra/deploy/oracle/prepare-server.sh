@@ -5,6 +5,7 @@
 #
 #   prepare-server.sh <cartella app> <dominio> <email ACME> <registry immagini> <utente>
 #                    <S3 endpoint> <S3 region> <S3 bucket> <S3 access key> <S3 secret key> <S3 path style>
+#                    <S3 bucket dei rilasci>
 #
 # Cosa fa (docs/deploy-vps.md, passi 4–7 e backup):
 #   1. aggiornamenti di sistema e aggiornamenti di sicurezza automatici;
@@ -29,6 +30,7 @@ s3_bucket="${8:-}"
 s3_access_key="${9:-}"
 s3_secret_key="${10:-}"
 s3_force_path_style="${11:-false}"
+s3_releases_bucket="${12:-}"   # <-- NUOVO: dodicesimo argomento, passato dal workflow
 
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
 # Attende gli aggiornamenti automatici già in corso (macchina appena creata) invece di fallire.
@@ -129,6 +131,7 @@ S3_BUCKET=$s3_bucket
 S3_ACCESS_KEY=$s3_access_key
 S3_SECRET_KEY=$s3_secret_key
 S3_FORCE_PATH_STYLE=$s3_force_path_style
+S3_RELEASES_BUCKET=$s3_releases_bucket
 EOF
   chown "$app_user:$app_user" "$env_file"
   chmod 600 "$env_file"
@@ -149,6 +152,7 @@ ensure_env S3_BUCKET "$s3_bucket"
 ensure_env S3_ACCESS_KEY "$s3_access_key"
 ensure_env S3_SECRET_KEY "$s3_secret_key"
 ensure_env S3_FORCE_PATH_STYLE "$s3_force_path_style"
+ensure_env S3_RELEASES_BUCKET "$s3_releases_bucket"
 
 # Per le voci S3 il valore ricevuto dal workflow è autoritativo; così il rinnovo di una secret
 # viene applicato alle installazioni esistenti senza modificare le altre impostazioni del .env.
@@ -167,6 +171,7 @@ set_env S3_BUCKET "$s3_bucket"
 set_env S3_ACCESS_KEY "$s3_access_key"
 set_env S3_SECRET_KEY "$s3_secret_key"
 set_env S3_FORCE_PATH_STYLE "$s3_force_path_style"
+set_env S3_RELEASES_BUCKET "$s3_releases_bucket"
 endgroup
 
 group "7. Backup giornaliero del database"
