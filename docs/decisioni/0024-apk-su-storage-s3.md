@@ -1,24 +1,24 @@
-# ADR 0024 — L'APK Android sta nello storage S3, non nell'immagine web
+# ADR 0024 — App Android e Windows nello storage S3, non nell'immagine web
 
-- Stato: accettata (30/11/2026). Modifica il punto 7 di [ADR 0011](0011-app-android.md) per l'APK; gli installer Windows restano nell'immagine web ([ADR 0004](0004-app-desktop.md)).
+- Stato: accettata (30/11/2026). Modifica il punto 7 di [ADR 0011](0011-app-android.md) e la sezione «distribuzione dal server» di [ADR 0004](0004-app-desktop.md).
 
 ## Contesto
 
-L'APK veniva copiato nell'immagine web dal workflow *Release immagini* e servito da nginx. Questo lega la build Android al rilascio del server (il rilascio aspetta la build di ~9 minuti), appesantisce ogni immagine e costringe un'immagine nuova per distribuire un APK nuovo.
+L'APK e gli installer Windows venivano copiati nell'immagine web dal workflow *Release immagini* e serviti da nginx. Questo lega le build dell'app (Android ~9 minuti, Windows su un runner che costa il doppio) al rilascio del server, appesantisce ogni immagine e costringe a un'immagine nuova per distribuire un pacchetto nuovo.
 
 ## Decisione
 
-1. **Dove sta**: nel bucket dedicato `releases` dello stesso account S3 degli allegati ([ADR 0016](0016-archivio-allegati.md)), sotto `releases/android/`: `civilbeefy-<commit>.apk` e `latest.json` (versione, commit, data, dimensione, SHA-256, nome del file).
-2. **Chi lo carica**: il job `apk-s3` di `release-images.yml`, solo da `main` e nell'environment `production`, con `.github/scripts/pubblica-apk-s3.sh`. Carica prima l'APK e poi il manifest, così il manifest non punta mai a un file assente. Usa una chiave **solo per quel bucket** (`S3_RELEASES_ACCESS_KEY`/`S3_RELEASES_SECRET_KEY`), mai le chiavi del server: R2 non limita le chiavi a un prefisso, quindi l'isolamento passa da un bucket separato.
-3. **Chi lo serve**: `GET /api/releases/android` (modulo `rilasci/`, pubblico come la pagina `/app-desktop`) legge il manifest e restituisce metadati e un **URL firmato** a scadenza breve (10 minuti). I byte dell'APK non passano mai dall'API, come per gli allegati. Il server usa le chiavi `S3_*` esistenti, estese al bucket `releases`, e la sola variabile nuova `S3_RELEASES_BUCKET`.
-4. **Pagina**: i dati dell'APK vengono dall'API; al clic su «Scarica» la pagina chiede un URL fresco, così un URL scaduto non rompe il download.
-5. **Facoltativo**: senza `S3_RELEASES_BUCKET`, senza rilasci o con S3 non raggiungibile l'endpoint risponde 404 e la pagina offre solo Windows. Una build Android fallita non ferma né le immagini né il deploy.
-6. **Fuori da `desktop.json`**: il file descrive solo gli installer Windows. nginx non serve più `.apk`.
+1. **Dove stanno**: nel bucket dedicato `releases` dello stesso account S3 degli allegati ([ADR 0016](0016-archivio-allegati.md)), in `releases/<android|windows>/<commit>/` con nomi fissi (`civilbeefy.apk`, `civilbeefy-setup.exe`, `civilbeefy.msi`: è il nome che vede l'utente scaricando) e un `releases/<piattaforma>/latest.json` con versione, commit, data, dimensioni e SHA-256.
+2. **Chi li carica**: due workflow separati da *Release immagini*, **Pubblica APK** e **Pubblica desktop**, ciascuno con il suo job di build (`android.yml`, `ci-desktop.yml`) e un job di caricamento nell'environment `production` (`.github/scripts/pubblica-rilascio-s3.sh`). Partono su `main` quando cambiano `apps/web` o `apps/desktop`, e a mano. Il file va su S3 per primo e il manifest per ultimo, così il manifest non punta mai a un file assente. La chiave di scrittura (`S3_RELEASES_ACCESS_KEY`/`S3_RELEASES_SECRET_KEY`) vale **solo per quel bucket**, mai per gli allegati: R2 non limita le chiavi a un prefisso, quindi l'isolamento passa da un bucket separato.
+3. **Chi li serve**: `GET /api/releases/android` e `GET /api/releases/windows` (modulo `rilasci/`, pubblici come la pagina `/app-desktop`) leggono il manifest e restituiscono metadati e **URL firmati** a scadenza breve (10 minuti). I byte non passano mai dall'API, come per gli allegati. Il server usa le chiavi `S3_*` esistenti, estese al bucket `releases`, e la sola variabile nuova `S3_RELEASES_BUCKET`.
+4. **Pagina**: i dati vengono dall'API; al clic su «Scarica» la pagina chiede un URL fresco, così un URL scaduto non rompe il download.
+5. **Facoltativo e indipendente**: senza `S3_RELEASES_BUCKET`, senza rilasci o con S3 non raggiungibile l'endpoint risponde 404 e la pagina offre solo l'altra piattaforma. Una build dell'app fallita non ferma né le immagini né il deploy, e viceversa.
+6. **Fuori dall'immagine**: `desktop.json`, `prepare-desktop-downloads.sh` e le regole nginx per `.apk`/`.exe`/`.msi` sono rimossi; `release-images.yml` costruisce solo le immagini e fa il deploy.
 
 ## Conseguenze
 
-- Il rilascio del server non aspetta più la build Android; l'APK arriva nel bucket quando è pronto.
-- Un APK nuovo si pubblica senza ricostruire le immagini, e tutti i server che usano quel bucket vedono subito l'ultimo APK (un solo APK per tutti i clienti, già così per il pacchetto unico).
-- Il ritorno indietro del server (Deploy a un commit precedente) **non** riporta più l'APK precedente: `latest.json` punta sempre all'ultimo rilascio. Le versioni vecchie restano nel bucket (`civilbeefy-<commit>.apk`) e si ripristinano a mano riscrivendo il manifest.
+- Il rilascio del server non aspetta più le build dell'app, e un pacchetto nuovo si pubblica senza ricostruire le immagini.
+- **L'app scaricabile è sempre l'ultima di `main`**, anche se il server è rimasto a un commit precedente (deploy in attesa di approvazione, ritorno indietro). Un'app più nuova del server può avere problemi di compatibilità con l'API: finché il contratto REST resta retrocompatibile (ADR 0023) non è un problema, ma va tenuto presente. Il ritorno indietro del server non riporta i pacchetti precedenti: le cartelle `<commit>/` restano nel bucket e si ripristinano a mano riscrivendo `latest.json`.
+- Le cartelle dei commit si accumulano nel bucket: serve una regola di ciclo di vita (per esempio eliminare dopo 90 giorni gli oggetti con prefisso `releases/`).
 - Nuova dipendenza operativa: il bucket `releases` e le sue due chiavi (CI in scrittura, server in lettura).
-- Il pubblico dell'endpoint non espone dati di aziende: serve solo un APK senza segreti.
+- I due endpoint pubblici non espongono dati di aziende: servono pacchetti senza segreti.

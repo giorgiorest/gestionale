@@ -175,7 +175,7 @@ All'installazione l'MSI non è ancora firmato: SmartScreen chiede *Ulteriori inf
 *Esegui comunque*. Al primo avvio indica il server (in locale `http://localhost:4200`). Dettagli,
 modalità sviluppo (`npm run dev`) e problemi frequenti: [apps/desktop/README.md](apps/desktop/README.md).
 In alternativa l'installer già pronto si scarica dalla pagina `/app-desktop` di un server installato,
-oppure da GitHub → Actions → **Release immagini** (o **CI Desktop** per una PR) → artifact
+oppure da GitHub → Actions → **Pubblica desktop** (o **CI Desktop** per una PR) → artifact
 `gestionale-desktop-windows`.
 
 ### Fermare tutto
@@ -243,8 +243,8 @@ npm run tauri -- android build --apk # APK firmato (serve key.properties, vedi s
 
 I comandi Android richiedono l'SDK Android con un NDK (`ANDROID_HOME`, `NDK_HOME`) e i target
 Rust `aarch64-linux-android` e simili; l'APK già pronto si scarica dalla pagina `/app-desktop`
-di un server installato (arriva dallo storage S3 dei rilasci, ADR 0024), oppure da GitHub → Actions → **Release immagini** (o **CI Android** per
-una PR) → artifact `gestionale-android-apk`.
+di un server installato (arriva dallo storage S3 dei rilasci, ADR 0024), oppure da GitHub → Actions →
+**Pubblica APK** (o **CI Android** per una PR) → artifact `gestionale-android-apk`.
 
 L'installer è unico per tutti i clienti: al primo avvio chiede l'indirizzo del server.
 Gli utenti scaricano installer e APK dalla pagina **`/app-desktop`** del server («App per Windows
@@ -399,19 +399,25 @@ echo '{"source":"startup"}' | .claude/hooks/session-start.sh   # prova a mano
 - `dependabot.yml`: aggiornamenti settimanali di npm (`apps/web`), Maven (`apps/api`), GitHub
   Actions e delle immagini Docker di base.
 - `ci-desktop.yml`: installer Windows dell'app desktop sulle pull request (artifact `gestionale-desktop-windows`,
-  non ancora firmato); su `main` lo richiama `release-images.yml`.
+  non ancora firmato); su `main` lo richiama `pubblica-desktop.yml`, che lo carica nel bucket S3 dei rilasci.
 - `android.yml`: APK Android firmato sulle pull request (artifact `gestionale-android-apk`);
-  su `main` lo richiama `release-images.yml`, il cui job `apk-s3` lo carica nel bucket S3 dei rilasci
-  (non è nell'immagine web: lo scarica la pagina `/app-desktop` con un URL firmato dall'API).
+  su `main` lo richiama `pubblica-apk.yml`, che lo carica nel bucket S3 dei rilasci.
+  Installer e APK non sono nell'immagine web: li scarica la pagina `/app-desktop` con URL firmati
+  dall'API ([ADR 0024](docs/decisioni/0024-apk-su-storage-s3.md)).
 Il flusso di un rilascio:
 
 ```
-merge su main ─▶ Release immagini ─┬─ desktop (installer Windows)
-                                   ├─ android (APK firmato) ─▶ apk-s3 (bucket dei rilasci)
-                                   ├─ immagini API e web (amd64, arm64; la web contiene i pacchetti)
+merge su main ─▶ Release immagini ─┬─ immagini API e web (amd64, arm64)
                                    ├─ approvazione: issue «Rilascio pronto» ─▶ ⏸ commenti /deploy (entro 30 min)
                                    └─ deploy ─▶ installazione e verifica
+
+merge su main ─▶ Pubblica APK ─────── android (APK firmato) ─▶ bucket dei rilasci
+merge su main ─▶ Pubblica desktop ─── windows (installer) ───▶ bucket dei rilasci
 ```
+
+Le due pubblicazioni dell'app sono indipendenti dal rilascio del server: partono quando cambiano
+`apps/web` o `apps/desktop` (con la variabile di repository `BUILD_ANDROID` / `BUILD_DESKTOP` = `true`,
+oppure a mano da Actions) e una build lenta o fallita non ritarda né ferma le immagini e il deploy.
 
 L'approvazione avviene **nello stesso run**: un'issue ti avvisa (email e notifica) e il deploy parte
 quando commenti `/deploy` (`/annulla` per rifiutare). I *Required reviewers* degli environment, nei
@@ -422,10 +428,12 @@ la richiesta scade e si può sempre lanciare **Deploy** a mano ([ADR 0009](docs/
 |----------|--------|---------|
 | `ci-api.yml` | PR e `main` (API) | build e test dell'API, scansione vulnerabilità dipendenze, elenco licenze |
 | `ci-web.yml` | PR e `main` (web) | build, test, immagine web (amd64 e arm64), `npm audit`, scansione vulnerabilità immagine, elenco licenze |
-| `ci-desktop.yml` | PR (web, desktop); richiamato dal rilascio | installer Windows (artifact `gestionale-desktop-windows`, non ancora firmato) |
-| `android.yml` | PR (web, desktop); richiamato dal rilascio | APK Android firmato (artifact `gestionale-android-apk`) |
+| `ci-desktop.yml` | PR (web, desktop); richiamato da Pubblica desktop | installer Windows (artifact `gestionale-desktop-windows`, non ancora firmato) |
+| `android.yml` | PR (web, desktop); richiamato da Pubblica APK | APK Android firmato (artifact `gestionale-android-apk`) |
+| `pubblica-desktop.yml` | `main` (web, desktop) e a mano | installer Windows nel bucket S3 dei rilasci (`releases/windows/`) |
+| `pubblica-apk.yml` | `main` (web, desktop) e a mano | APK Android nel bucket S3 dei rilasci (`releases/android/`) |
 | `ci-workflows.yml` | PR (workflow, script, hook) | actionlint e shellcheck |
-| `release-images.yml` | ogni push su `main` | installer desktop, immagini su GHCR (`sha-<commit>`, `latest`), approvazione con `/deploy` su un'issue, poi deploy |
+| `release-images.yml` | ogni push su `main` | immagini su GHCR (`sha-<commit>`, `latest`), approvazione con `/deploy` su un'issue, poi deploy |
 | `deploy.yml` | dal rilascio dopo `/deploy`, o a mano | controlla la macchina, installa un commit via SSH, verifica `/api/health`; a mano anche per tornare a un commit precedente |
 | `prepare-server.yml` | a mano | prepara o rimette in ordine il server: aggiornamenti, firewall, SSH, Docker, `.env`, backup |
 

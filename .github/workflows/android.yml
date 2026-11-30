@@ -13,8 +13,8 @@ name: CI Android
 #   ANDROID_KEY_PASSWORD      password della chiave
 # Come generarli: apps/desktop/README.md, "APK Android".
 #
-# Sulle pull request verifica la build, come CI Desktop. Su main lo richiama "Release immagini",
-# che mette l'APK nell'immagine web (pagina /app-desktop): niente build doppia.
+# Sulle pull request verifica la build, come CI Desktop. Su main lo richiama "Pubblica APK", che
+# carica l'APK nello storage S3 dei rilasci (ADR 0024): niente build doppia.
 # I secret non arrivano alle pull request dai fork: il repository è privato e non ne ha, ma se un
 # giorno ne avesse, questo job andrebbe limitato alle PR interne.
 #
@@ -23,7 +23,7 @@ name: CI Android
 # comportamento di GitHub per le PR di Dependabot, non una svista di configurazione. Il job si
 # salta per quelle PR (vedi "if" sotto) invece di fallire in rosso su un problema che non c'è modo
 # di risolvere lì: la build di apps/web resta comunque verificata da "CI Web" su ogni PR, incluse
-# quelle di Dependabot, e la build firmata reale la fa "Release immagini" al merge su main (un
+# quelle di Dependabot, e la build firmata reale la fa "Pubblica APK" al merge su main (un
 # push umano, non di Dependabot: lì i secret ci sono).
 #
 # Cache per contenuto (chiave = hash di apps/web, apps/desktop e di questo file): se un rilascio

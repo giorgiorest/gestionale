@@ -3,8 +3,8 @@ name: CI Desktop
 # Installer Windows dell'app desktop (Tauri 2): .msi e setup .exe come artifact.
 # Gli installer NON sono ancora firmati (vedi apps/desktop/README.md, "Firma e aggiornamenti").
 #
-# Sulle pull request verifica la build. Su main lo richiama "Release immagini", che mette gli
-# installer nell'immagine web (pagina /app-desktop): niente build doppia, i minuti Windows costano doppio.
+# Sulle pull request verifica la build. Su main lo richiama "Pubblica desktop", che carica gli
+# installer nello storage S3 dei rilasci (ADR 0024): niente build doppia, i minuti Windows costano doppio.
 #
 # Cache per contenuto (chiave = hash di apps/web, apps/desktop e di questo file): se un rilascio
 # non cambia nulla che l'app desktop incapsula, riusa l'installer già costruito invece di

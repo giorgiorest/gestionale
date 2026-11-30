@@ -24,15 +24,15 @@ import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignReques
 
 /**
  * Accesso in sola lettura al bucket dei rilasci. Come per gli allegati (ADR 0016) l'API non scarica
- * i byte dell'APK: firma un URL e li serve S3. Solo il manifest, pochi byte, lo legge l'API, con la
+ * i byte di APK e installer: firma un URL e li serve S3. Solo il manifest, pochi byte, lo legge l'API, con la
  * stessa firma: nessun {@code S3Client} e nessun secondo bean {@link S3Presigner}.
  */
 @Component
 public class ArchivioRilasci {
 
     private static final Logger log = LoggerFactory.getLogger(ArchivioRilasci.class);
-    static final String PREFISSO_ANDROID = "releases/android/";
-    static final String MANIFEST_ANDROID = PREFISSO_ANDROID + "latest.json";
+    static final String ANDROID = "android";
+    static final String WINDOWS = "windows";
 
     private final RilasciProperties properties;
     private final S3Presigner presigner;
@@ -63,33 +63,41 @@ public class ArchivioRilasci {
 
     /** Manifest dell'ultimo APK, o vuoto se non c'è (funzione spenta, nessun rilascio, S3 non raggiungibile). */
     public Optional<RilascioAndroidDto.Manifest> manifestAndroid() {
+        return manifest(ANDROID, RilascioAndroidDto.Manifest.class);
+    }
+
+    /** Manifest degli ultimi installer Windows, o vuoto come per {@link #manifestAndroid()}. */
+    public Optional<RilascioWindowsDto.Manifest> manifestWindows() {
+        return manifest(WINDOWS, RilascioWindowsDto.Manifest.class);
+    }
+
+    private <T> Optional<T> manifest(String piattaforma, Class<T> tipo) {
         if (presigner == null) {
             return Optional.empty();
         }
         try {
-            HttpRequest request = HttpRequest.newBuilder(URI.create(urlFirmato(MANIFEST_ANDROID)))
+            HttpRequest request = HttpRequest.newBuilder(URI.create(urlFirmato("releases/" + piattaforma + "/latest.json")))
                     .timeout(Duration.ofSeconds(5)).GET().build();
             HttpResponse<byte[]> response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
             if (response.statusCode() != 200) {
                 if (response.statusCode() != 404) {
-                    log.warn("Manifest APK non leggibile: HTTP {}", response.statusCode());
+                    log.warn("Manifest {} non leggibile: HTTP {}", piattaforma, response.statusCode());
                 }
                 return Optional.empty();
             }
-            RilascioAndroidDto.Manifest manifest = json.readValue(response.body(), RilascioAndroidDto.Manifest.class);
-            return manifest.file() == null || manifest.file().isBlank() ? Optional.empty() : Optional.of(manifest);
+            return Optional.ofNullable(json.readValue(response.body(), tipo));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return Optional.empty();
         } catch (Exception e) {
-            log.warn("Manifest APK non leggibile: {}", e.toString());
+            log.warn("Manifest {} non leggibile: {}", piattaforma, e.toString());
             return Optional.empty();
         }
     }
 
-    /** URL firmato per scaricare {@code file} dalla cartella degli APK, con la scadenza. */
-    public UrlFirmato urlApk(String file) {
-        String url = urlFirmato(PREFISSO_ANDROID + file);
+    /** URL firmato per scaricare {@code file} (relativo a {@code releases/<piattaforma>/}), con la scadenza. */
+    public UrlFirmato url(String piattaforma, String file) {
+        String url = urlFirmato("releases/" + piattaforma + "/" + file);
         return new UrlFirmato(url, Instant.now().plus(properties.presignedUrlDuration()));
     }
 

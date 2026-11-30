@@ -1,0 +1,56 @@
+name: Pubblica desktop
+
+# Su main, quando cambia ciò che l'app desktop incapsula, costruisce gli installer Windows
+# (ci-desktop.yml) e li carica nello storage S3 dei rilasci (ADR 0024). La pagina /app-desktop li
+# scarica con URL firmati da GET /api/releases/windows. È indipendente dal rilascio del server
+# (Release): una build Windows lenta o fallita non ritarda né ferma le immagini e il deploy.
+#
+# Si avvia a mano da Actions («Run workflow») o, su main, con la variabile di repository
+# BUILD_DESKTOP = true. Il caricamento sta nell'environment "production": vedi Pubblica APK per i
+# secret e le variabili S3 (stessa chiave di scrittura, solo sul bucket dei rilasci).
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'apps/desktop/**'
+      - '.github/workflows/ci-desktop.yml'
+      - '.github/workflows/pubblica-desktop.yml'
+      - '.github/scripts/pubblica-rilascio-s3.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.BUILD_DESKTOP == 'true' }}
+    uses: ./.github/workflows/ci-desktop.yml
+
+  pubblica:
+    needs: [windows]
+    runs-on: ubuntu-latest
+    environment: production
+    # Un solo caricamento alla volta: latest.json deve restare quello dell'ultima build.
+    concurrency:
+      group: pubblica-desktop
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github/scripts
+            apps/desktop/src-tauri/tauri.conf.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: gestionale-desktop-windows
+          path: ${{ runner.temp }}/desktop
+      - name: Carica gli installer nel bucket dei rilasci
+        env:
+          S3_ENDPOINT: ${{ vars.S3_ENDPOINT }}
+          S3_REGION: ${{ vars.S3_REGION }}
+          S3_RELEASES_BUCKET: ${{ secrets.S3_RELEASES_BUCKET }}
+          S3_RELEASES_ACCESS_KEY: ${{ secrets.S3_RELEASES_ACCESS_KEY }}
+          S3_RELEASES_SECRET_KEY: ${{ secrets.S3_RELEASES_SECRET_KEY }}
+        run: bash .github/scripts/pubblica-rilascio-s3.sh windows "$RUNNER_TEMP/desktop" "$GITHUB_SHA"
