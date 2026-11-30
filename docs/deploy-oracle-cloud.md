@@ -203,6 +203,11 @@ MAIL_FROM=Civil Beefy <noreply@tuodominio.it>
 
 poi `docker compose up -d` nella cartella `/opt/civilbeefy`.
 
+Le stesse variabili `SMTP_*` e `MAIL_FROM` servono anche a Keycloak: il servizio `keycloak-setup` le applica
+al realm e da quel momento Civil Beefy spedisce gli **inviti agli utenti** (link per scegliere la password,
+valido 72 ore) e il «Password dimenticata?». Senza `SMTP_HOST` gli inviti restano non inviati (errore
+esplicito; ripiego: la console di piattaforma, con password provvisoria).
+
 Facoltativo, indipendente da `EMAIL_ENABLED`: `HEALTH_ALERT_EMAIL=<tua email>` avvisa quando la
 salute dell'app cambia stato ([ADR 0022](decisioni/0022-osservabilita.md)). Riusa lo stesso server
 SMTP e lo stesso `MAIL_FROM`; vuota, l'avviso resta solo nei log.

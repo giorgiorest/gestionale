@@ -191,4 +191,31 @@ if "$KC" get realms/piattaforma --config "$CFG" --fields realm > /dev/null 2>&1;
 else
   echo "ATTENZIONE: realm piattaforma assente: riavvia Keycloak (docker compose restart keycloak) per importarlo." >&2
 fi
+
+# 4) Posta del realm (voce 5.4): l'invito agli utenti e «Password dimenticata?» spediscono email da
+#    Keycloak. Stesso server delle notifiche (SMTP_*) e stesso mittente (MAIL_FROM, «Nome <indirizzo>»).
+#    Senza SMTP_HOST non si tocca nulla: l'invito dell'API risponde con un errore chiaro.
+if [ -n "${SMTP_HOST:-}" ]; then
+  mail_from="${MAIL_FROM:-Civil Beefy <noreply@localhost>}"
+  from_addr=$(printf '%s' "$mail_from" | sed -n 's/.*<\(.*\)>.*/\1/p')
+  from_name=$(printf '%s' "$mail_from" | sed -n 's/^\(.*[^ ]\) *<.*/\1/p')
+  : "${from_addr:=$mail_from}"
+  : "${from_name:=Civil Beefy}"
+  json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+  auth=false
+  creds=""
+  if [ -n "${SMTP_USERNAME:-}" ]; then
+    auth=true
+    creds=$(printf ', "user": "%s", "password": "%s"' "$(json_escape "$SMTP_USERNAME")" "$(json_escape "${SMTP_PASSWORD:-}")")
+  fi
+  printf '{"smtpServer": {"host": "%s", "port": "%s", "from": "%s", "fromDisplayName": "%s", "auth": "%s", "starttls": "%s", "ssl": "false"%s}}' \
+    "$(json_escape "$SMTP_HOST")" "${SMTP_PORT:-587}" "$(json_escape "$from_addr")" "$(json_escape "$from_name")" \
+    "$auth" "${SMTP_STARTTLS:-true}" "$creds" |
+    "$KC" update realms/gestionale --config "$CFG" -f - > /dev/null &&
+    echo "SMTP del realm gestionale configurato ($SMTP_HOST)." ||
+    echo "ATTENZIONE: configurazione SMTP del realm non riuscita: gli inviti agli utenti non partiranno." >&2
+else
+  echo "SMTP_HOST non impostato: Keycloak non può spedire email (inviti agli utenti, recupero password)." >&2
+fi
+
 rm -f "$CFG"

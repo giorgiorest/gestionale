@@ -46,6 +46,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/profilo/profilo.page').then((m) => m.ProfiloPage),
       },
       {
+        path: 'utenti',
+        canActivate: [permissionGuard('users:manage')],
+        loadComponent: () => import('./features/utenti/utenti.page').then((m) => m.UtentiPage),
+      },
+      {
         path: 'clienti',
         canActivate: [permissionGuard('customers:read')],
         loadComponent: () => import('./features/clienti/clienti.page').then((m) => m.ClientiPage),

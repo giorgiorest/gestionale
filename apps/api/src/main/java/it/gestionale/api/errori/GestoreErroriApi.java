@@ -13,7 +13,7 @@ import it.gestionale.api.licenze.LicenzaNonValidaException;
 import it.gestionale.api.notifiche.DestinatarioSconosciutoException;
 import it.gestionale.api.notifiche.NotificaNonTrovataException;
 import it.gestionale.api.piattaforma.PiattaformaException;
-import it.gestionale.api.piattaforma.identita.AmministrazioneIdentitaException;
+import it.gestionale.api.identita.AmministrazioneIdentitaException;
 import it.gestionale.api.rapportini.RapportinoNonTrovatoException;
 import it.gestionale.api.rapportini.RiferimentoCommessaSconosciutoException;
 import it.gestionale.api.rapportini.RiferimentoMaterialeSconosciutoException;
@@ -149,8 +149,8 @@ public class GestoreErroriApi {
         return ProblemDetail.forStatusAndDetail(e.status(), e.getMessage());
     }
 
-    @ExceptionHandler(it.gestionale.api.piattaforma.identita.AmministrazioneIdentitaException.class)
-    ProblemDetail identity(it.gestionale.api.piattaforma.identita.AmministrazioneIdentitaException e) {
+    @ExceptionHandler(it.gestionale.api.identita.AmministrazioneIdentitaException.class)
+    ProblemDetail identity(it.gestionale.api.identita.AmministrazioneIdentitaException e) {
         HttpStatus status = switch (e.kind()) {
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
             case CONFLICT -> HttpStatus.CONFLICT;

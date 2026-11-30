@@ -1,4 +1,4 @@
-package it.gestionale.api.piattaforma.identita;
+package it.gestionale.api.identita;
 
 import java.util.List;
 

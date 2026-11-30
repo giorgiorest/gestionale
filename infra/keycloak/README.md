@@ -134,7 +134,7 @@ Il realm di prodotto si importa allo stesso modo; cambiano la modalità di avvio
   poi creare un amministratore nominativo e rimuovere quello temporaneo;
 - `GESTIONALE_WEB_URL=https://gestionale.<dominio-cliente>`;
 - **non** montare `dev/gestionale-users-0.json`;
-- SMTP del realm per recupero password e verifica email; backup del database di Keycloak.
+- SMTP del realm per inviti, recupero password e verifica email (`keycloak-setup` lo configura da `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`); backup del database di Keycloak.
 
 Lato applicazione:
 

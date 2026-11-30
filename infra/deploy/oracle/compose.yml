@@ -140,6 +140,13 @@ services:
       KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?impostare KEYCLOAK_ADMIN_PASSWORD nel .env}
       PLATFORM_KEYCLOAK_CLIENT_SECRET: ${PLATFORM_KEYCLOAK_CLIENT_SECRET:?impostare PLATFORM_KEYCLOAK_CLIENT_SECRET nel .env}
+      # Posta del realm (inviti agli utenti, recupero password): stesso SMTP e mittente delle notifiche.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      MAIL_FROM: ${MAIL_FROM:-Civil Beefy <noreply@localhost>}
     volumes:
       - ./keycloak/setup:/setup:ro
       # Il realm versionato: da qui lo script legge i ruoli-permesso (ADR 0025).

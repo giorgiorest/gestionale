@@ -1,4 +1,4 @@
-package it.gestionale.api.piattaforma.identita;
+package it.gestionale.api.identita;
 
 /** Errore del provider di identità. {@link #kind} decide la risposta HTTP. */
 public class AmministrazioneIdentitaException extends RuntimeException {

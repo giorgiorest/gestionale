@@ -42,6 +42,7 @@ const NAV: NavItem[] = [
   { label: 'Risorse', icon: 'engineering', link: '/risorse', permission: 'resources:read' },
   { label: 'Notifiche', icon: 'notifications', link: '/notifiche' },
   { label: 'Comunicazioni', icon: 'campaign', link: '/comunicazioni', permission: 'notifications:send' },
+  { label: 'Utenti', icon: 'manage_accounts', link: '/utenti', permission: 'users:manage' },
   { label: 'Assistente', icon: 'smart_toy', link: '/assistente', permission: 'assistant:use', feature: 'aiAssistant' },
 ];
 

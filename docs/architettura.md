@@ -144,14 +144,14 @@ Dettagli: [ADR 0004](decisioni/0004-app-desktop.md) e `apps/desktop/README.md`.
   servizio, un pacchetto per modulo, nomi in italiano. Le dipendenze vanno solo verso il basso e senza cicli:
 
   ```
-  orchestrazione   sincronizzazione · piattaforma · demo · errori · configurazione · salute
+  orchestrazione   sincronizzazione · piattaforma · utenti · demo · errori · configurazione · salute
         ↓
   dominio          clienti · fornitori · risorse · commesse · assegnazioni · lavorazioni
                    rapportini · riepilogoore · costimanodopera
         ↓
   trasversali      notifiche · allegati · ia · osservabilita
         ↓
-  sicurezza        accesso · licenze
+  sicurezza        accesso · licenze · identita
         ↓
   fondamenta       tenant · condiviso
   ```
@@ -224,7 +224,8 @@ amministratore ── realm "piattaforma" (password + OTP) ──▶ /console �
 
 - Token accettati solo dal realm `piattaforma` con ruolo `platform-admin`; i token delle aziende sono rifiutati.
 - I dati di dominio delle aziende restano invisibili alla console; ogni modifica va in `platform_audit`.
-- Ruoli personalizzati per azienda (ADR 0025): ruoli compositi del client `gestionale-ruoli` in Keycloak, nome `<sigla>.<nome>`; il token porta i ruoli-permesso (`roles`), `RuoloAutoritaConverter` li trasforma in permessi. L'adattatore `piattaforma.identita` impone il prefisso dell'azienda.
+- Ruoli personalizzati per azienda (ADR 0025): ruoli compositi del client `gestionale-ruoli` in Keycloak, nome `<sigla>.<nome>`; il token porta i ruoli-permesso (`roles`), `RuoloAutoritaConverter` li trasforma in permessi. L'adattatore `identita` impone il prefisso dell'azienda.
+- Gestione utenti da parte dell'azienda (ADR 0027): `/api/users/**` con `users:manage`, azienda sempre dal token; inviti con il link di Keycloak (`execute-actions-email`, SMTP del realm configurato da `keycloak-setup`), disattivazione che chiude le sessioni, registro `audit_utenti`.
 - Un'azienda sospesa viene bloccata nel `TenantFilter`; il limite di utenti della licenza è applicato.
 - Facoltativo `ADMIN_ALLOWED_IPS` in Caddy per console, login degli amministratori e console di Keycloak.
 

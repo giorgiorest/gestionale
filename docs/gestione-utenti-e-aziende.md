@@ -63,6 +63,23 @@ assegna da solo). A mano, nella console di Keycloak:
 | Autenticazione a due fattori | *Details → Required user actions → Configure OTP* (app come Google Authenticator) |
 | Accesso con passkey (facoltativo) | l'utente la aggiunge da solo: nell'app *Profilo → Aggiungi una passkey* (o console account → *Sicurezza dell'utente*); la password resta valida. Dispositivo perso: *Users →* utente *→ Credentials →* elimina la passkey ([ADR 0026](decisioni/0026-passkey-facoltativa.md)) |
 
+## Gestione degli utenti da parte dell'azienda
+
+L'amministratore dell'azienda (ruolo `admin`, permesso `users:manage`) gestisce da solo i propri utenti
+dalla pagina **Utenti** dell'app, senza passare dalla console di piattaforma:
+
+- **Invita utente**: nome, cognome, email, nome utente e ruoli (un ruolo d'account, uno di cantiere se
+  serve, più gli eventuali ruoli personalizzati). L'utente riceve un'email con un link, valido 72 ore, per
+  scegliere la password; *Reinvia invito* ne manda uno nuovo. Serve l'SMTP del server (`SMTP_*` nel
+  `.env`, vedi [deploy](deploy-oracle-cloud.md#9-email-delle-notifiche-facoltativo)): senza, l'invito dà
+  errore e l'utente va invitato dalla console con una password provvisoria.
+- **Cambia ruoli**: vale dal prossimo rinnovo del token (pochi minuti).
+- **Disattiva / riattiva**: l'utente non può più accedere e le sue sessioni si chiudono subito; i dati
+  restano. Ripetere l'operazione non ha effetti. Un amministratore non può disattivarsi né togliersi il
+  ruolo, e l'azienda deve avere sempre almeno un amministratore attivo.
+- Il numero di utenti è limitato dal piano (`maxUsers`, gli utenti disattivati contano): oltre, errore 409.
+- Ogni operazione è registrata (tabella `audit_utenti`, mai password). Dettagli: [ADR 0027](decisioni/0027-gestione-utenti-da-parte-dell-azienda.md).
+
 ## Ruoli personalizzati di un'azienda
 
 Dalla console di piattaforma, nella pagina dell'azienda, scheda **Ruoli**: l'amministratore di
