@@ -89,6 +89,25 @@ services:
     ports:
       - "8180:8080"
 
+  # Allinea Keycloak come in produzione (ADR 0025): ruoli-permesso, client dei ruoli personalizzati e
+  # permessi amministrativi fini del service account della console. Idempotente; il realm importato
+  # (start-dev) non contiene queste ultime, perciò lo script gira anche in locale.
+  keycloak-setup:
+    image: quay.io/keycloak/keycloak:26.8.2
+    restart: "no"
+    depends_on:
+      - keycloak
+    entrypoint: ["/bin/bash", "/setup/keycloak-setup.sh"]
+    environment:
+      KC_SERVER: http://keycloak:8080
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?impostare KEYCLOAK_ADMIN_PASSWORD in infra/docker/.env}
+      # Stesso segreto solo-sviluppo del servizio keycloak e del profilo dev dell'API.
+      PLATFORM_KEYCLOAK_CLIENT_SECRET: sviluppo-locale-non-usare-in-produzione
+    volumes:
+      - ../keycloak/setup:/setup:ro,z
+      - ../keycloak/realm:/realm:ro,z
+
   mailpit:
     # Server SMTP di sviluppo: cattura le email delle notifiche (interfaccia su http://localhost:8025).
     image: docker.io/axllent/mailpit:v1.34.0

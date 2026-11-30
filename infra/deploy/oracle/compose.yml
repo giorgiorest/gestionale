@@ -126,7 +126,8 @@ services:
       # Keycloak deve vedere i file nuovi anche senza ricreare il container.
       - ./keycloak/themes:/opt/keycloak/themes:ro
 
-  # Allinea Keycloak nelle installazioni esistenti (client di servizio della console): idempotente.
+  # Allinea Keycloak nelle installazioni esistenti (client di servizio della console, ruoli
+  # personalizzati delle aziende e relativi permessi amministrativi): idempotente.
   keycloak-setup:
     image: quay.io/keycloak/keycloak:26.8.2
     restart: "no"
@@ -141,6 +142,8 @@ services:
       PLATFORM_KEYCLOAK_CLIENT_SECRET: ${PLATFORM_KEYCLOAK_CLIENT_SECRET:?impostare PLATFORM_KEYCLOAK_CLIENT_SECRET nel .env}
     volumes:
       - ./keycloak/setup:/setup:ro
+      # Il realm versionato: da qui lo script legge i ruoli-permesso (ADR 0025).
+      - ./keycloak/realm:/realm:ro
 
   api:
     image: ${IMAGE_REGISTRY:?impostare IMAGE_REGISTRY nel .env}/gestionale-api:${IMAGE_TAG:-latest}

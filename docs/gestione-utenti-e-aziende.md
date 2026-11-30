@@ -62,6 +62,19 @@ assegna da solo). A mano, nella console di Keycloak:
 | Disconnettere un utente subito | *Users →* utente *→ Sessions → Sign out* |
 | Autenticazione a due fattori | *Details → Required user actions → Configure OTP* (app come Google Authenticator) |
 
+## Ruoli personalizzati di un'azienda
+
+Dalla console di piattaforma, nella pagina dell'azienda, scheda **Ruoli**: l'amministratore di
+piattaforma crea ruoli propri dell'azienda scegliendo i **permessi** (combinazioni di quelli esistenti),
+per chi non rientra nei ruoli base. Flusso: crea l'azienda → crea i ruoli → crea gli utenti → assegna i
+ruoli (selettore **Ruoli** dell'utente: un ruolo base più, a piacere, quelli personalizzati).
+
+- Il nome è di 2-40 caratteri tra minuscole, cifre e trattini; in Keycloak diventa `<sigla>.<nome>`.
+- Modificare i permessi di un ruolo disconnette gli utenti che lo hanno: rientrano con i permessi nuovi.
+- Un ruolo ancora assegnato non si cancella (errore 409): toglilo prima dagli utenti.
+- Il piano dell'azienda prevale: un ruolo non concede ciò che la licenza esclude.
+- Ogni modifica va nel registro delle operazioni (nome e permessi, mai dati degli utenti). Dettagli: [ADR 0025](decisioni/0025-ruoli-personalizzati-per-azienda.md).
+
 ## Ruoli
 
 | Ruolo | Etichetta nell'app | Permessi |

@@ -41,4 +41,30 @@ class RuoloAutoritaConverterTest {
         Jwt jwt = Jwt.withTokenValue("t").header("alg", "none").subject("u").build();
         assertThat(converter.convert(jwt)).isEmpty();
     }
+
+    @Test
+    void customRoleGrantsOnlyItsPermissionsAndNeverARoleAuthority() {
+        // Il token di un utente con un ruolo personalizzato contiene i ruoli-permesso del composito.
+        Jwt jwt = token(List.of("acme.contabile", "customers:read", "suppliers:read", "offline_access"));
+
+        assertThat(converter.convert(jwt)).extracting(GrantedAuthority::getAuthority)
+                .containsExactlyInAnyOrder("customers:read", "suppliers:read");
+        assertThat(converter.permissions(jwt)).extracting(Permesso::code)
+                .containsExactlyInAnyOrder("customers:read", "suppliers:read");
+    }
+
+    @Test
+    void customPermissionsAddToTheBaseRole() {
+        var authorities = converter.convert(token(List.of("operaio", "acme.x", "attachments:write")));
+
+        assertThat(authorities).extracting(GrantedAuthority::getAuthority)
+                .contains("ROLE_operaio", "resources:read", "attachments:write")
+                .doesNotContain("ROLE_acme.x", "ROLE_attachments:write", "customers:write");
+    }
+
+    @Test
+    void unknownCodesLikeAFakePermissionGrantNothing() {
+        assertThat(converter.convert(token(List.of("platform:admin", "customers:delete", "ROLE_admin"))))
+                .isEmpty();
+    }
 }

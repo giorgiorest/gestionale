@@ -7,7 +7,7 @@ import { authInterceptor } from '../../core/autenticazione/autenticazione.interc
 import { AutenticazioneService } from '../../core/autenticazione/autenticazione.service';
 import { ConsoleApiService } from './console-api.service';
 import { ConsoleAuthService } from './console-auth.service';
-import { endOfDayIso, normalizeRoles, rolesLabel, slugify } from './console-labels';
+import { endOfDayIso, normalizeRoles, roleLabel, rolesLabel, slugify } from './console-labels';
 
 describe('Console di piattaforma', () => {
   let http: HttpTestingController;
@@ -69,6 +69,19 @@ describe('Etichette della console', () => {
       ['admin', 'operaio'],
     );
     expect(rolesLabel([])).toBe('—');
+  });
+
+  it('i ruoli personalizzati si sommano a quelli base e mostrano solo il nome breve', () => {
+    expect(
+      normalizeRoles(['operator', 'acme.contabile', 'acme.revisore'], ['operator', 'acme.contabile']),
+    ).toEqual(['operator', 'acme.contabile', 'acme.revisore']);
+    // Scegliere un altro ruolo base non toglie i personalizzati.
+    expect(normalizeRoles(['viewer', 'acme.contabile'], ['operator', 'acme.contabile'])).toEqual([
+      'acme.contabile',
+      'viewer',
+    ]);
+    expect(roleLabel('acme.contabile')).toBe('contabile');
+    expect(rolesLabel(['operator', 'acme.contabile'])).toContain('contabile');
   });
 
   it('la scadenza vale fino a fine giornata', () => {

@@ -81,6 +81,15 @@ public final class PiattaformaDtos {
     public record AuditDto(UUID id, String actorName, String action, Map<String, Object> details, Instant createdAt) {
     }
 
-    public record Catalog(List<String> features, List<String> roles) {
+    /** Funzionalità, ruoli base e permessi (codici: le etichette stanno nel frontend) tra cui scegliere. */
+    public record Catalog(List<String> features, List<String> roles, List<String> permissions) {
+    }
+
+    /** Permessi concessi da un ruolo personalizzato: codici di {@link it.gestionale.api.accesso.Permesso}. */
+    public record RuoloInput(@NotEmpty Set<@NotBlank String> permissions) {
+    }
+
+    /** Ruolo personalizzato di un'azienda: {@code name} è il nome breve, senza la sigla dell'azienda. */
+    public record RuoloDto(String name, List<String> permissions) {
     }
 }

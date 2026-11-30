@@ -223,6 +223,7 @@ amministratore ── realm "piattaforma" (password + OTP) ──▶ /console �
 
 - Token accettati solo dal realm `piattaforma` con ruolo `platform-admin`; i token delle aziende sono rifiutati.
 - I dati di dominio delle aziende restano invisibili alla console; ogni modifica va in `platform_audit`.
+- Ruoli personalizzati per azienda (ADR 0025): ruoli compositi del client `gestionale-ruoli` in Keycloak, nome `<sigla>.<nome>`; il token porta i ruoli-permesso (`roles`), `RuoloAutoritaConverter` li trasforma in permessi. L'adattatore `piattaforma.identita` impone il prefisso dell'azienda.
 - Un'azienda sospesa viene bloccata nel `TenantFilter`; il limite di utenti della licenza è applicato.
 - Facoltativo `ADMIN_ALLOWED_IPS` in Caddy per console, login degli amministratori e console di Keycloak.
 

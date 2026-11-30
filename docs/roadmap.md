@@ -137,7 +137,7 @@ debito da pagare moltiplicato per il numero di entità.
 | 5.10 | Ambiente di prova separato dalla produzione, per provare le migrazioni su dati realistici | — | ⬜ |
 | 5.11 | Test end-to-end con Playwright, incluso il ciclo offline → online | — | ⬜ |
 | 5.12 | 🔐 Ruoli multipli per utente: un account può avere insieme un ruolo d'account (`admin`/`operator`/`viewer`) e un ruolo di cantiere (`capocantiere`/`caposquadra`/`operaio`/`amministrativo`) — Keycloak, `PiattaformaDtos.role` da stringa a lista, selettore multiplo in console (decisione presa il 25/11/2026, vedi "Decisioni prese" più sotto) | — | ✅ |
-| 5.13 | 🔐 Ruoli personalizzati per azienda dalla console: l'amministratore di piattaforma, dopo aver creato l'azienda, crea ruoli propri (combinazioni di permessi esistenti, ruoli compositi in Keycloak con prefisso `<slug>.`) e poi li assegna agli utenti ([ADR 0025](decisioni/0025-ruoli-personalizzati-per-azienda.md), proposta). Dopo 5.12. Prima verificare i permessi del service account | — | ⬜ |
+| 5.13 | 🔐 Ruoli personalizzati per azienda dalla console: l'amministratore di piattaforma, dopo aver creato l'azienda, crea ruoli propri (combinazioni di permessi esistenti, ruoli compositi in Keycloak con prefisso `<slug>.`) e poi li assegna agli utenti ([ADR 0025](decisioni/0025-ruoli-personalizzati-per-azienda.md), accettata): verifica su Keycloak 26.8.2 → ruoli del client `gestionale-ruoli` con permessi v2, non ruoli del realm. Dopo 5.12 | — | ✅ |
 
 ## Fase 6 — Lato SaaS
 

@@ -56,6 +56,106 @@
       {
         "name": "amministrativo",
         "description": "Amministrativo: accesso limitato (materiali, personale, attrezzature, fornitori, archivio)"
+      },
+      {
+        "name": "customers:read",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "customers:write",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "suppliers:read",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "suppliers:write",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "assistant:use",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "notifications:send",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "users:manage",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "resources:read",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "resources:write",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "commesse:read",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "commesse:write",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "resource-assignments:read",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "resource-assignments:write",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "work-activities:read",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "work-activities:write",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "daily-reports:read",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "daily-reports:write",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "work-entries:read",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "work-entries:write",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "daily-report-materials:read",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "daily-report-materials:write",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "labor-cost:read",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "labor-cost:write",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "attachments:read",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
+      },
+      {
+        "name": "attachments:write",
+        "description": "Permesso applicativo: concesso ai ruoli personalizzati delle aziende (ADR 0025); non assegnarlo direttamente agli utenti"
       }
     ]
   },
@@ -245,6 +345,19 @@
         "kc-admin-api"
       ],
       "optionalClientScopes": []
+    },
+    {
+      "clientId": "gestionale-ruoli",
+      "name": "Civil Beefy · contenitore dei ruoli personalizzati",
+      "description": "Client senza accessi: contiene solo i ruoli personalizzati delle aziende, <sigla>.<nome> (ADR 0025). Il service account della console può gestire solo questo client.",
+      "enabled": true,
+      "bearerOnly": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false
     }
   ],
   "components": {
@@ -285,5 +398,6 @@
         ]
       }
     ]
-  }
+  },
+  "adminPermissionsEnabled": true
 }

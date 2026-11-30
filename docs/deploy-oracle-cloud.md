@@ -165,7 +165,7 @@ link configurabili con `LEGAL_PRIVACY_URL` e `LEGAL_TERMS_URL` nel `.env`).
 
 1. Apri `https://<dominio>/sso/admin` ed entra con `KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD` del `.env`.
 2. **Amministratore definitivo**: nel realm *master* → *Users → Add user* (il tuo nome), password,
-   *Role mapping → admin*. L'utente `admin` del `.env` **resta**: lo usa `keycloak-setup`.
+   *Role mapping → admin*. L'utente `admin` del `.env` **resta**: lo usa `keycloak-setup`, che crea anche i ruoli-permesso e il client dei ruoli personalizzati (ADR 0025; nessuna variabile nuova: legge il realm montato in `/realm`).
    Poi crea il tuo amministratore della piattaforma e usa la console:
    [console-piattaforma.md](console-piattaforma.md).
 3. Passa al realm **gestionale** → *Users → Add user* per ogni persona:

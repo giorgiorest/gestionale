@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
+import it.gestionale.api.accesso.Permesso;
 import it.gestionale.api.accesso.Ruolo;
 import it.gestionale.api.licenze.Funzionalita;
 import it.gestionale.api.piattaforma.PiattaformaDtos.AggiornamentoTenant;
@@ -15,6 +16,8 @@ import it.gestionale.api.piattaforma.PiattaformaDtos.LicenzaInput;
 import it.gestionale.api.piattaforma.PiattaformaDtos.NuovoTenantInput;
 import it.gestionale.api.piattaforma.PiattaformaDtos.NuovoUtenteInput;
 import it.gestionale.api.piattaforma.PiattaformaDtos.ReimpostaPassword;
+import it.gestionale.api.piattaforma.PiattaformaDtos.RuoloDto;
+import it.gestionale.api.piattaforma.PiattaformaDtos.RuoloInput;
 import it.gestionale.api.piattaforma.PiattaformaDtos.TenantDto;
 import it.gestionale.api.piattaforma.PiattaformaDtos.UtenteConPassword;
 import it.gestionale.api.piattaforma.identita.UtenteTenant;
@@ -23,6 +26,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -57,7 +61,8 @@ public class PiattaformaController {
     @GetMapping("/catalog")
     public Catalog catalog() {
         return new Catalog(Funzionalita.ALL.stream().sorted().toList(),
-                Arrays.stream(Ruolo.values()).map(Ruolo::code).toList());
+                Arrays.stream(Ruolo.values()).map(Ruolo::code).toList(),
+                Arrays.stream(Permesso.values()).map(Permesso::code).toList());
     }
 
     @GetMapping("/tenants")
@@ -110,6 +115,26 @@ public class PiattaformaController {
     public ReimpostaPassword resetPassword(@PathVariable UUID id, @PathVariable String userId,
                                        @AuthenticationPrincipal Jwt jwt) {
         return new ReimpostaPassword(service.resetPassword(id, userId, AmministratorePiattaforma.from(jwt)));
+    }
+
+    /** Ruoli personalizzati dell'azienda (ADR 0025). */
+    @GetMapping("/tenants/{id}/roles")
+    public List<RuoloDto> roles(@PathVariable UUID id) {
+        return service.listRoles(id);
+    }
+
+    /** Crea o sostituisce il ruolo {@code name} (nome breve) con i permessi indicati. */
+    @PutMapping("/tenants/{id}/roles/{name}")
+    public RuoloDto saveRole(@PathVariable UUID id, @PathVariable String name,
+                             @Valid @RequestBody RuoloInput input, @AuthenticationPrincipal Jwt jwt) {
+        return service.saveRole(id, name, input, AmministratorePiattaforma.from(jwt));
+    }
+
+    /** 409 se il ruolo è ancora assegnato a un utente; ripetibile (204 anche se non esiste più). */
+    @DeleteMapping("/tenants/{id}/roles/{name}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteRole(@PathVariable UUID id, @PathVariable String name, @AuthenticationPrincipal Jwt jwt) {
+        service.deleteRole(id, name, AmministratorePiattaforma.from(jwt));
     }
 
     @GetMapping("/tenants/{id}/audit")

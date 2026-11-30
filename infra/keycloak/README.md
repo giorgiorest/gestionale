@@ -9,7 +9,7 @@ Decisioni e motivazioni: [ADR 0003](../../docs/decisioni/0003-identita-keycloak.
 | `dev/gestionale-users-0.json` | **Solo sviluppo**: utenti demo del tenant demo. Non caricarlo mai in un'installazione reale. |
 | `realm/piattaforma-realm.json` | Realm degli **amministratori della piattaforma** (console `/console`): ruolo `platform-admin`, client `gestionale-console`, password ≥ 14 caratteri e **OTP obbligatoria** (flusso `browser-otp-obbligatoria`). Nessun utente: il primo si crea a mano ([docs/console-piattaforma.md](../../docs/console-piattaforma.md)). |
 | `dev/piattaforma-users-0.json` | **Solo sviluppo**: `admin.piattaforma` / `piattaforma-demo-2026`. |
-| `setup/keycloak-setup.sh` | Allineamento idempotente delle installazioni esistenti (servizio compose `keycloak-setup`): client di servizio della console nel realm `gestionale`. |
+| `setup/keycloak-setup.sh` | Allineamento idempotente delle installazioni esistenti (servizio compose `keycloak-setup`, anche in locale): client di servizio della console, ruoli-permesso, client dei ruoli personalizzati e relativi permessi amministrativi fini nel realm `gestionale`. |
 
 ## Avvio in sviluppo
 
@@ -66,9 +66,20 @@ L'attributo `tenant_id` è dichiarato nello *user profile* del realm, visibile e
 
 `gestionale-platform-admin` (realm `gestionale`) è l'unico modo in cui l'API tocca le API
 amministrative di Keycloak (ADR 0010): client confidenziale, solo *service account*, ruoli
-`view-users`, `query-users`, `manage-users` di `realm-management` (niente *full scope*), scope
+`view-users`, `query-users`, `manage-users`, `query-clients` di `realm-management` (niente *full scope*), scope
 `kc-admin-api` (obbligatorio da Keycloak 26.8.2 per le Admin REST API). Il segreto è
-`${PLATFORM_KEYCLOAK_CLIENT_SECRET}` dal `.env`. Non può leggere client, ruoli o altri realm.
+`${PLATFORM_KEYCLOAK_CLIENT_SECRET}` dal `.env`. Non può leggere o modificare altri client, i ruoli del realm o altri realm.
+
+### Ruoli personalizzati
+
+Le aziende possono avere ruoli propri (ADR 0025): ruoli compositi del client `gestionale-ruoli`
+(senza login), nome `<sigla>.<nome>`, composti dei ruoli-permesso del realm (uno per `Permesso`, stesso
+codice). Il service account li gestisce grazie ai **permessi amministrativi fini (v2)**, abilitati sul
+realm (`adminPermissionsEnabled`): permesso `sa-ruoli-client` (`manage`, `view` solo sul client
+`gestionale-ruoli`) e `sa-ruoli-composizione` (`map-role`, `map-role-composite` sui ruoli, per comporre e
+assegnare). Non ha `manage-realm`. Li crea `setup/keycloak-setup.sh`; a mano, in *Clients →
+admin-permissions → Authorization*, con la policy utente `sa-console` che indica il service account.
+Se aggiungi un `Permesso` all'enum, aggiungi anche il ruolo nel realm (`RealmPermessiTest` lo verifica).
 
 ## Operazioni comuni
 
