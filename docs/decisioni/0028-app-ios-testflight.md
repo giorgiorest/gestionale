@@ -21,3 +21,7 @@ Servono iPhone e iPad accanto a Windows e Android, senza una seconda base di cod
 - **Mai provato su un Mac**: questa decisione è stata scritta da un ambiente Linux. La prima esecuzione del workflow può richiedere correzioni (icone, firma): è prevista, e la voce 0.9 della roadmap resta 🟨 finché non arriva una build su TestFlight installata su un iPhone.
 - L'icona sorgente è 512 px con trasparenza; per l'App Store serve 1024 px senza trasparenza (il workflow la appiattisce su bianco, ma una sorgente a 1024 è meglio).
 - I limiti dell'app impacchettata (login nella finestra dell'app, nessun aggiornamento automatico oltre a TestFlight) restano quelli di ADR 0011.
+
+## Aggiunta: prova gratuita con Sideloadly
+
+Per provare l'app senza account a pagamento il workflow manuale `ios-sideload.yml` costruisce un **IPA non firmato** (archivio Xcode con `CODE_SIGNING_ALLOWED=NO` tramite `XCODE_XCCONFIG_FILE`, impacchettato a mano in `Payload/`) e lo pubblica come artifact per 7 giorni, senza secret. La firma la fa Sideloadly con l'Apple ID gratuito di chi installa (app valida 7 giorni, max 3 app). È solo per prove, non per i clienti. Come per `ios.yml`, mai eseguito su macOS al momento della scrittura.
