@@ -59,23 +59,37 @@ jobs:
         working-directory: apps/desktop
         run: npm run tauri -- ios init --ci
 
-      # Xcode applica a ogni target i valori di XCODE_XCCONFIG_FILE: così l'archivio si costruisce
-      # senza firma, senza modificare il progetto generato. L'esportazione dell'IPA firmato
-      # (ultimo passo di `tauri ios build`) fallisce di proposito: ci serve solo l'archivio.
+      # Il progetto generato da Tauri usa la firma automatica e Xcode si ferma con "Signing ...
+      # requires a development team". XCODE_XCCONFIG_FILE da solo non basta (ha precedenza minore
+      # delle impostazioni del target), quindi si scrive CODE_SIGNING_ALLOWED=NO in ogni
+      # `buildSettings` del progetto. grep -c fallisce se non ha trovato nulla (formato cambiato).
+      - name: Disattiva la firma nel progetto
+        run: |
+          set -euo pipefail
+          pbx=apps/desktop/src-tauri/gen/apple/gestionale-desktop.xcodeproj/project.pbxproj
+          perl -pi -e 's/^(\s*)buildSettings = \{/$1buildSettings = {\n$1\tCODE_SIGNING_ALLOWED = NO;\n$1\tCODE_SIGNING_REQUIRED = NO;/' "$pbx"
+          echo "Blocchi modificati: $(grep -c 'CODE_SIGNING_ALLOWED = NO' "$pbx")"
+
+      # Tauri lancia `xcodebuild ... build` (non archive): il risultato è un .app in DerivedData.
+      # I passi dopo la compilazione (esportazione firmata) possono fallire: ci serve solo l'app.
       - name: Build senza firma
         working-directory: apps/desktop
         env:
           XCODE_XCCONFIG_FILE: ${{ github.workspace }}/.github/ios-senza-firma.xcconfig
         run: |
           npm run tauri -- ios build --ci --export-method debugging \
-            || echo "Esportazione firmata non riuscita (atteso), si usa l'archivio."
+            || echo "Il comando e uscito con errore: si controlla se l'app e stata compilata."
 
       - name: Crea l'IPA
         run: |
           set -euo pipefail
-          app=$(find apps/desktop/src-tauri/gen/apple -path '*.xcarchive/Products/Applications/*.app' -maxdepth 8 -print -quit)
+          app=$(find "$HOME/Library/Developer/Xcode/DerivedData" -path '*/Build/Products/release-iphoneos/*.app' -maxdepth 7 -print -quit)
           if [ -z "$app" ]; then
-            echo "::error::Archivio non trovato: la compilazione è fallita prima della firma (vedi i passi precedenti)."
+            app=$(find apps/desktop/src-tauri/gen/apple -path '*.xcarchive/Products/Applications/*.app' -maxdepth 8 -print -quit)
+          fi
+          if [ -z "$app" ]; then
+            echo "::error::App non trovata: la compilazione e fallita (vedi il passo Build senza firma)."
+            find "$HOME/Library/Developer/Xcode/DerivedData" -maxdepth 5 -name '*.app' || true
             exit 1
           fi
           echo "App: $app"
